@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -9,6 +10,8 @@ from langsmith.utils import tracing_is_enabled
 from mole.commands import engine, windows
 from mole.commands.contracts import DesktopError
 from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.voice_bridge import voice_responder
+from mole.voice import VoiceError
 
 
 @pytest.mark.parametrize(
@@ -16,6 +19,12 @@ from mole.commands.engine import CommandEngine, CommandSession
     [
         (
             "Mole, abre la calculadora, por favor.",
+            "open_app",
+            ("calculator",),
+            "apps.calculator_opened",
+        ),
+        (
+            "Y abre la calculadora.",
             "open_app",
             ("calculator",),
             "apps.calculator_opened",
@@ -175,3 +184,49 @@ def test_reply_clips_are_in_the_project_catalog() -> None:
         "Sí",
     ):
         assert session.handle(text).clip in clips
+
+
+def test_windows_volume_clamps_and_mutes_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoint = Mock()
+    endpoint.GetMasterVolumeLevelScalar.side_effect = [0.96, 1.0, 0.04]
+    monkeypatch.setattr(windows, "_playback_endpoint", lambda: nullcontext(endpoint))
+    desktop = windows.WindowsDesktop()
+    assert desktop.change_volume("up")
+    assert not desktop.change_volume("up")
+    assert desktop.change_volume("down")
+    desktop.set_mute(True)
+    assert [
+        call.args for call in endpoint.SetMasterVolumeLevelScalar.call_args_list
+    ] == [
+        (1.0, None),
+        (0.0, None),
+    ]
+    endpoint.SetMute.assert_called_once_with(True, None)
+
+
+def test_missing_reply_audio_does_not_retry_the_windows_effect(tmp_path: Path) -> None:
+    desktop = Mock()
+    session = CommandSession(CommandEngine(desktop))
+    respond = voice_responder(session, tmp_path, None)
+    reply = respond("Abre la calculadora")
+    assert reply.text.startswith("He abierto la calculadora.")
+    assert "Audio de respuesta no disponible." in reply.text
+    desktop.open_app.assert_called_once_with("calculator")
+
+
+def test_voice_reply_uses_the_selected_output_and_closes_only_after_confirmation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wav = tmp_path / "reply.wav"
+    loader = Mock(return_value=wav)
+    speaker = Mock(side_effect=[None, VoiceError("Sin salida.")])
+    monkeypatch.setattr("mole.commands.voice_bridge.bank_asset", loader)
+    monkeypatch.setattr("mole.commands.voice_bridge.play_wav", speaker)
+    respond = voice_responder(CommandSession(CommandEngine(Mock())), tmp_path, 9)
+    assert not respond("Cierra el asistente").close
+    loader.assert_called_with(tmp_path, "voice", "shutdown.confirm")
+    assert respond("Sí").close
+    loader.assert_called_with(tmp_path, "voice", "shutdown.goodbye")
+    assert [call.args for call in speaker.call_args_list] == [(wav, 9), (wav, 9)]

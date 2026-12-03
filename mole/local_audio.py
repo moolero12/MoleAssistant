@@ -1,0 +1,207 @@
+"""SoundDevice capture and playback, plus local Faster Whisper recognition."""
+
+import wave
+from collections.abc import Callable
+from importlib import import_module
+from io import BytesIO
+from pathlib import Path
+from threading import Event
+from time import monotonic
+from typing import Any
+
+from .voice import MAX_RECORDING_SECONDS, VoiceError
+
+PCM_FORMAT = "int16"
+PCM_BYTES = 2
+CUE_RATE = 24_000
+MODEL_REVISIONS = {
+    "base": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+    "small": "536b0662742c02347bc0e980a01041f333bce120",
+}
+MODEL_FILES = ("model.bin", "config.json", "tokenizer.json")
+
+
+def voice_module(name: str) -> Any:
+    # Delay native imports so CLI help and unit tests need no audio extra.
+    try:
+        return import_module(name)
+    except (ImportError, OSError) as error:
+        raise VoiceError(
+            f"No se puede cargar {name}. Comprueba `uv sync --locked --extra voice` y sus dependencias nativas."
+        ) from error
+
+
+def device_list() -> str:
+    sd = voice_module("sounddevice")
+    try:
+        return str(sd.query_devices())
+    except sd.PortAudioError as error:
+        raise VoiceError(
+            f"No se pueden consultar los dispositivos de audio. {error}"
+        ) from error
+
+
+def input_format(device: int | None) -> tuple[int, int]:
+    sd = voice_module("sounddevice")
+    try:
+        info = sd.query_devices(device, "input")
+        rate = round(info["default_samplerate"])
+        try:
+            sd.check_input_settings(
+                device, channels=1, dtype=PCM_FORMAT, samplerate=rate
+            )
+        except sd.PortAudioError:
+            if info["max_input_channels"] < 2:
+                raise
+            sd.check_input_settings(
+                device, channels=2, dtype=PCM_FORMAT, samplerate=rate
+            )
+            return rate, 2
+        return rate, 1
+    except (ValueError, sd.PortAudioError) as error:
+        raise VoiceError(f"Entrada de audio no disponible. {error}") from error
+
+
+def check_output(device: int | None) -> None:
+    sd = voice_module("sounddevice")
+    try:
+        sd.check_output_settings(
+            device, channels=1, dtype=PCM_FORMAT, samplerate=CUE_RATE
+        )
+    except (ValueError, sd.PortAudioError) as error:
+        raise VoiceError(f"Salida WAV mono a 24 kHz no disponible. {error}") from error
+
+
+def record_wav(
+    device: int | None, release: Event, opened: Event | None = None
+) -> bytes:
+    sd = voice_module("sounddevice")
+    rate, channels = input_format(device)
+    max_bytes = rate * channels * PCM_BYTES * MAX_RECORDING_SECONDS
+    pcm = bytearray()
+    if release.is_set():
+        return b""
+    full = Event()
+    overflowed = False
+
+    def receive(indata: Any, _frames: int, _timing: Any, status: Any) -> None:
+        nonlocal overflowed
+        if status.input_overflow:
+            overflowed = True
+            full.set()
+        if not release.is_set() and not full.is_set():
+            pcm.extend(bytes(indata)[: max_bytes - len(pcm)])
+            if len(pcm) == max_bytes:
+                full.set()
+
+    try:
+        # A wall-clock limit also closes the mic if a device stops sending frames.
+        with sd.RawInputStream(
+            device=device,
+            samplerate=rate,
+            channels=channels,
+            dtype=PCM_FORMAT,
+            callback=receive,
+        ):
+            if opened is not None:
+                opened.set()
+            deadline = monotonic() + MAX_RECORDING_SECONDS
+            while (
+                not full.is_set() and monotonic() < deadline and not release.wait(0.02)
+            ):
+                pass
+    except (ValueError, sd.PortAudioError) as error:
+        raise VoiceError(f"No se ha podido grabar. {error}") from error
+    if overflowed:
+        raise VoiceError("El micrófono perdió muestras. Vuelve a intentarlo.")
+    if not pcm:
+        return b""
+    wav = BytesIO()
+    with wave.open(wav, "wb") as writer:
+        writer.setparams((channels, PCM_BYTES, rate, 0, "NONE", "not compressed"))
+        writer.writeframes(pcm)
+    return wav.getvalue()
+
+
+def play_wav(path: Path, device: int | None) -> None:
+    sd = voice_module("sounddevice")
+    try:
+        with wave.open(str(path), "rb") as wav:
+            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (
+                1,
+                2,
+                CUE_RATE,
+            ):
+                raise VoiceError(
+                    "El banco requiere WAV PCM de 16 bits, mono, a 24 kHz."
+                )
+            remaining = wav.getnframes()
+            if not remaining:
+                raise VoiceError("El WAV está vacío.")
+            with sd.RawOutputStream(
+                device=device, samplerate=CUE_RATE, channels=1, dtype=PCM_FORMAT
+            ) as output:
+                while remaining:
+                    frames = min(remaining, 4096)
+                    data = wav.readframes(frames)
+                    if len(data) != frames * PCM_BYTES:
+                        raise VoiceError("El WAV está incompleto.")
+                    if output.write(data):
+                        raise VoiceError("La salida de audio perdió muestras.")
+                    remaining -= frames
+    except (OSError, EOFError, ValueError, wave.Error, sd.PortAudioError) as error:
+        raise VoiceError(f"No se ha podido reproducir {path.name}. {error}") from error
+
+
+def model_ready(path: Path) -> bool:
+    return all(
+        (path / name).is_file() and (path / name).stat().st_size for name in MODEL_FILES
+    )
+
+
+def provision_model(name: str, models: Path) -> Path:
+    whisper = voice_module("faster_whisper")
+    destination = models / name
+    try:
+        whisper.download_model(
+            name,
+            output_dir=str(destination),
+            revision=MODEL_REVISIONS[name],
+            use_auth_token=False,
+        )
+    except Exception as error:
+        raise VoiceError(
+            f"No se ha podido descargar el modelo {name}. {error}"
+        ) from error
+    if not model_ready(destination):
+        raise VoiceError(f"La descarga del modelo {name} está incompleta.")
+    return destination
+
+
+def recognizer(path: Path) -> Callable[[Path | bytes], str]:
+    if not model_ready(path):
+        raise VoiceError(
+            f"Falta el modelo en {path}. Ejecuta `python -m mole model fetch`."
+        )
+    whisper = voice_module("faster_whisper")
+    try:
+        model = whisper.WhisperModel(
+            str(path), device="cpu", compute_type="int8", local_files_only=True
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        raise VoiceError(f"No se ha podido cargar el modelo local. {error}") from error
+
+    def transcribe(audio: Path | bytes) -> str:
+        source = str(audio) if isinstance(audio, Path) else BytesIO(audio)
+        try:
+            # Silero removes non-speech before decoding in Spanish.
+            segments, _ = model.transcribe(
+                source, language="es", task="transcribe", vad_filter=True, beam_size=3
+            )
+            return " ".join(segment.text.strip() for segment in segments).strip()
+        except (OSError, RuntimeError, ValueError) as error:
+            raise VoiceError(
+                f"No se ha podido transcribir el audio. {error}"
+            ) from error
+
+    return transcribe

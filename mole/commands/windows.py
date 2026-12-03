@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from .contracts import App, DesktopError, Direction
@@ -114,6 +115,9 @@ def _playback_endpoint() -> Iterator[Any]:
 class WindowsDesktop:
     """Translate only typed capabilities into local Windows actions."""
 
+    def __init__(self) -> None:
+        self._audio_lock = Lock()
+
     def open_app(self, app: App) -> None:
         _require_windows()
         path = next(_app_paths(app), None)
@@ -129,7 +133,7 @@ class WindowsDesktop:
             ) from error
 
     def change_volume(self, direction: Direction) -> bool:
-        with _playback_endpoint() as endpoint:
+        with self._audio_lock, _playback_endpoint() as endpoint:
             before = float(endpoint.GetMasterVolumeLevelScalar())
             step = VOLUME_STEP if direction == "up" else -VOLUME_STEP
             after = min(1.0, max(0.0, before + step))
@@ -139,5 +143,5 @@ class WindowsDesktop:
             return True
 
     def set_mute(self, muted: bool) -> None:
-        with _playback_endpoint() as endpoint:
+        with self._audio_lock, _playback_endpoint() as endpoint:
             endpoint.SetMute(muted, None)

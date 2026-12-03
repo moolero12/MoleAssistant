@@ -1,0 +1,152 @@
+"""Local voice commands for M.O.L.E."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import local_audio
+from .assets import bank_asset
+from .voice import VoiceError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def parser() -> argparse.ArgumentParser:
+    cli = argparse.ArgumentParser(
+        description="Diagnóstico y motor de voz local de M.O.L.E."
+    )
+    cli.add_argument("--models-dir", type=Path, default=ROOT / "models" / "voice")
+    cli.add_argument("--audio-dir", type=Path, default=ROOT / "assets" / "audio")
+    commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("devices", help="Lista de dispositivos y sus IDs.")
+    doctor = commands.add_parser(
+        "doctor", help="Comprueba formatos y archivos sin grabar."
+    )
+    doctor.add_argument("--input-device", type=int)
+    doctor.add_argument("--output-device", type=int)
+    model = commands.add_parser(
+        "model", help="Descarga explícita de un modelo público."
+    )
+    model.add_argument("operation", choices=("fetch",))
+    file = commands.add_parser("transcribe", help="Transcribe un WAV local en español.")
+    file.add_argument("wav", type=Path)
+    talk = commands.add_parser(
+        "talk", help="Abre la ventana para mantener pulsado y hablar."
+    )
+    talk.add_argument("--input-device", type=int)
+    talk.add_argument("--output-device", type=int)
+    talk.add_argument(
+        "--commands",
+        action="store_true",
+        help="Ejecuta comandos locales tras transcribir.",
+    )
+    talk.add_argument(
+        "--cue", action="store_true", help="Reproduce listen_end después de grabar."
+    )
+    for subcommand in (doctor, model, file, talk):
+        subcommand.add_argument(
+            "--model", choices=local_audio.MODEL_REVISIONS, default="base"
+        )
+    play = commands.add_parser("play", help="Reproduce un clip existente del banco.")
+    play.add_argument("bank", choices=("sfx", "voice"))
+    play.add_argument("clip")
+    play.add_argument("--output-device", type=int)
+    return cli
+
+
+def doctor(args: argparse.Namespace) -> int:
+    ready = local_audio.model_ready(args.models_dir / args.model)
+    print(
+        f"Modelo {args.model}: {'archivos presentes' if ready else 'pendiente de descarga'}"
+    )
+    try:
+        rate, channels = local_audio.input_format(args.input_device)
+        print(f"Entrada: PCM de 16 bits, {rate} Hz, {channels} canal(es).")
+    except VoiceError as error:
+        ready = False
+        print(error)
+    try:
+        local_audio.check_output(args.output_device)
+        print("Salida: WAV PCM mono de 16 bits a 24 kHz.")
+    except VoiceError as error:
+        ready = False
+        print(error)
+    return 0 if ready else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        match args.command:
+            case "devices":
+                print(
+                    local_audio.device_list()
+                    or "No hay dispositivos de audio disponibles."
+                )
+            case "doctor":
+                return doctor(args)
+            case "model":
+                print(local_audio.provision_model(args.model, args.models_dir))
+            case "play":
+                local_audio.play_wav(
+                    bank_asset(args.audio_dir, args.bank, args.clip), args.output_device
+                )
+            case "transcribe":
+                if args.wav.suffix.lower() != ".wav" or not args.wav.is_file():
+                    raise VoiceError("Indica la ruta de un archivo WAV local.")
+                text = local_audio.recognizer(args.models_dir / args.model)(args.wav)
+                print(text or "No he detectado voz.")
+            case "talk":
+                try:
+                    import tkinter as tk
+
+                    from .ptt import show_ptt
+                except ImportError as error:
+                    raise VoiceError(
+                        "Se necesita una instalación de Python con Tk."
+                    ) from error
+                local_audio.input_format(args.input_device)
+                transcribe = local_audio.recognizer(args.models_dir / args.model)
+                cue = (
+                    bank_asset(args.audio_dir, "sfx", "listen_end")
+                    if args.cue
+                    else None
+                )
+                if cue is not None:
+                    local_audio.check_output(args.output_device)
+                respond = None
+                if args.commands:
+                    from .commands.engine import CommandEngine, CommandSession
+                    from .commands.voice_bridge import voice_responder
+                    from .commands.windows import WindowsDesktop
+
+                    respond = voice_responder(
+                        CommandSession(CommandEngine(WindowsDesktop())),
+                        args.audio_dir,
+                        args.output_device,
+                    )
+                try:
+                    show_ptt(
+                        lambda release, opened: local_audio.record_wav(
+                            args.input_device, release, opened
+                        ),
+                        transcribe,
+                        (lambda: local_audio.play_wav(cue, args.output_device))
+                        if cue is not None
+                        else None,
+                        respond=respond,
+                    )
+                except tk.TclError as error:
+                    raise VoiceError(
+                        f"No se puede abrir la ventana de voz. {error}"
+                    ) from error
+    except (VoiceError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

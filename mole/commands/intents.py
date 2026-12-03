@@ -5,7 +5,9 @@ import unicodedata
 
 from .contracts import Intent
 
-OPEN_APP = re.compile(r"(?:abre|abrir|arranca|inicia|pon en marcha) (.+)")
+OPEN_APP = re.compile(
+    r"(?:y )?(?:abre|abrir|puedes abrir|podrias abrir|arranca|inicia|pon en marcha) (.+)"
+)
 APP_NAMES = {
     "navegador": "browser",
     "navegador web": "browser",
@@ -63,7 +65,7 @@ def normalize(text: str) -> str:
     words = " ".join(re.sub(r"[^a-z0-9 ]", " ", words).split())
     # Only strip politeness and the assistant's name at utterance boundaries.
     words = words.removeprefix("por favor ").removesuffix(" por favor")
-    words = words.removeprefix("mole ")
+    words = words.removeprefix("mole ").removeprefix("por favor ")
     if words != "apaga mole":
         words = words.removesuffix(" mole")
     return words
