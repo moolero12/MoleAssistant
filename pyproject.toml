@@ -8,5 +8,28 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
 
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "pip-audit>=2.10.0",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.0",
+]
+
 [tool.uv]
 package = false
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.mypy]
+check_untyped_defs = true
+files = ["scripts", "voice-downloader"]
+
+[tool.pytest.ini_options]
+testpaths = ["scripts", "voice-downloader"]
+addopts = "--strict-config --strict-markers"
+
+[tool.coverage.run]
+omit = ["*/test_*.py"]

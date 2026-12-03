@@ -22,6 +22,24 @@ GitHub Spec Kit v1.4.5 provides the project workflow and the Codex skills in
 `.agents/skills/`. See [AGENTS.md](AGENTS.md) for branch policy, workflow,
 validation, and contributor instructions.
 
+## Pull request checks
+
+Run the same quality checks locally in the locked environment.
+
+```powershell
+uv sync --locked
+uv run --locked ruff check scripts voice-downloader
+uv run --locked ruff format --check scripts voice-downloader
+uv run --locked mypy
+uv run --locked pytest --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+```
+
+GitHub Actions runs quality checks on Windows and Linux, audits the locked
+Python dependencies, and scans the Git history with redacted matches. The
+route check enforces the promotion policy on PRs when branch protection
+requires it. Review these checks before merging, including when GitHub
+branch protection is unavailable. See the [CI specification](specs/002-engineering-foundation/spec.md).
+
 ## Local audio banks
 
 The [audio downloader](voice-downloader/README.md) provisions prerecorded
