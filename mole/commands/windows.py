@@ -39,6 +39,9 @@ def _installed_paths(roots: tuple[str, ...], relative: str) -> Iterator[Path]:
 
 
 def _browser_order() -> tuple[str, ...]:
+    if sys.platform != "win32":
+        return tuple(BROWSERS)
+
     import winreg
 
     preferred = None
