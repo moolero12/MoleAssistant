@@ -22,6 +22,13 @@ GitHub Spec Kit v1.4.5 provides the project workflow and the Codex skills in
 `.agents/skills/`. See [AGENTS.md](AGENTS.md) for branch policy, workflow,
 validation, and contributor instructions.
 
+## Local audio banks
+
+The [audio downloader](voice-downloader/README.md) provisions prerecorded
+Spanish responses and short interface cues. The [asset layout](assets/audio/README.md)
+describes where to place the WAVs and manifests. The
+[audio specification](specs/001-audio-assets/spec.md) records the asset contract.
+
 The project's code is licensed under [Apache-2.0](LICENSE). The upstream
 Spec Kit scaffolding retains its [MIT license](.specify/LICENSE). Keep generated
 audio and provider credentials in local storage and record the terms applicable
