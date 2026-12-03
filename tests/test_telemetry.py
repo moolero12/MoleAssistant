@@ -1,12 +1,16 @@
 import json
 from contextlib import nullcontext
+from importlib import import_module
+from importlib.util import find_spec
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from mole import telemetry
+from mole.commands.engine import CommandEngine, CommandSession
 from mole.telemetry import (
     Jsonl,
     LangfuseSink,
@@ -16,6 +20,7 @@ from mole.telemetry import (
     TraceRecord,
     phase,
 )
+from mole.voice import voice_turn
 
 
 def test_local_log_uses_stable_session_unique_runs_and_allowlisted_metadata(
@@ -111,3 +116,62 @@ def test_export_sends_the_same_projection_without_inputs_or_outputs() -> None:
     assert payload["metadata"]["phases"][0]["status"] == "unknown"
     assert {"input", "output", "status_message"}.isdisjoint(payload)
     client.start_observation.return_value.end.assert_called_once_with()
+
+
+def test_voice_and_graph_phases_share_a_turn_without_recording_raw_inputs() -> None:
+    records: list[TraceRecord] = []
+    session = CommandSession(CommandEngine(Mock()))
+    with Recorder(records.append, model="base").turn():
+        transcript = voice_turn(
+            lambda _: b"private-audio",
+            lambda _: "Abre correo privado",
+            Event(),
+            Event(),
+        )
+        assert transcript is not None
+        assert session.handle(transcript).status == "denied"
+    trace = records[0]
+    assert trace["status"] == "denied"
+    assert [item["phase"] for item in trace["phases"]] == [
+        "capture",
+        "transcription",
+        "intent",
+        "validation",
+        "response",
+    ]
+    assert trace["phases"][2]["capability"] == "open_app"
+    assert "private" not in json.dumps(trace)
+    assert "correo" not in json.dumps(trace)
+
+
+@pytest.mark.skipif(find_spec("langfuse") is None, reason="telemetry extra is optional")
+def test_optional_sdk_uses_a_sanitized_in_memory_span() -> None:
+    sdk = import_module("langfuse")
+    trace = import_module("opentelemetry.sdk.trace")
+    exporter = import_module(
+        "opentelemetry.sdk.trace.export.in_memory_span_exporter"
+    ).InMemorySpanExporter()
+    # Inject an exporter that can never dial a remote service.
+    client = sdk.Langfuse(
+        public_key="pk-lf-test",
+        secret_key="sk-lf-test",
+        tracer_provider=trace.TracerProvider(),
+        span_exporter=exporter,
+    )
+    sink = LangfuseSink(sdk, client)
+    try:
+        with (
+            sdk.propagate_attributes(user_id="should-not-export"),
+            Recorder(sink, model="base").turn(),
+            phase(Phase.TRANSCRIPTION),
+        ):
+            pass
+        sink.flush()
+        (span,) = exporter.get_finished_spans()
+        assert span.name == "mole.turn"
+        attributes = dict(span.attributes)
+        assert any("transcription" in str(value) for value in attributes.values())
+        assert not any(key.endswith((".input", ".output")) for key in attributes)
+        assert "should-not-export" not in json.dumps(attributes)
+    finally:
+        client.shutdown()

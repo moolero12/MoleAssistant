@@ -1,0 +1,58 @@
+"""Validated command arguments and the operating-system boundary."""
+
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+App = Literal["browser", "calculator", "vscode"]
+Direction = Literal["up", "down"]
+Status = Literal["ok", "unknown", "invalid", "denied", "confirm", "cancelled", "error"]
+
+
+class Arguments(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class OpenApp(Arguments):
+    app: App
+
+
+class Volume(Arguments):
+    direction: Direction
+
+
+class Mute(Arguments):
+    muted: bool
+
+
+@dataclass(frozen=True)
+class Intent:
+    name: str
+    arguments: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    clip: str | None
+    status: Status = "ok"
+    close: bool = False
+
+
+class DesktopError(Exception):
+    """An expected platform failure safe to display to the user."""
+
+    def __init__(self, text: str, clip: str) -> None:
+        super().__init__(text)
+        self.reply = Reply(text, clip, "error")
+
+
+class Desktop(Protocol):
+    def open_app(self, app: App) -> None: ...
+
+    def change_volume(self, direction: Direction) -> bool:
+        """Return whether the volume changed."""
+        ...
+
+    def set_mute(self, muted: bool) -> None: ...

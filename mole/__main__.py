@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import local_audio
 from .assets import bank_asset
+from .telemetry import DEFAULT_LOG, configure, metrics_arguments
 from .voice import VoiceError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,12 @@ def parser() -> argparse.ArgumentParser:
     )
     talk.add_argument("--input-device", type=int)
     talk.add_argument("--output-device", type=int)
+    metrics_arguments(talk)
+    talk.add_argument(
+        "--commands",
+        action="store_true",
+        help="Ejecuta comandos locales tras transcribir.",
+    )
     talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
@@ -109,6 +116,23 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if cue is not None:
                     local_audio.check_output(args.output_device)
+                respond = None
+                if args.commands:
+                    from .commands.engine import CommandEngine, CommandSession
+                    from .commands.voice_bridge import voice_responder
+                    from .commands.windows import WindowsDesktop
+
+                    respond = voice_responder(
+                        CommandSession(CommandEngine(WindowsDesktop())),
+                        args.audio_dir,
+                        args.output_device,
+                    )
+                recorder, flush = configure(
+                    DEFAULT_LOG if args.metrics or args.langfuse else None,
+                    args.langfuse,
+                    kind="voice",
+                    model=args.model,
+                )
                 try:
                     show_ptt(
                         lambda release, opened: local_audio.record_wav(
@@ -118,11 +142,16 @@ def main(argv: list[str] | None = None) -> int:
                         (lambda: local_audio.play_wav(cue, args.output_device))
                         if cue is not None
                         else None,
+                        respond=respond,
+                        recorder=recorder,
                     )
                 except tk.TclError as error:
                     raise VoiceError(
                         f"No se puede abrir la ventana de voz. {error}"
                     ) from error
+                finally:
+                    if flush is not None:
+                        flush()
     except (VoiceError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

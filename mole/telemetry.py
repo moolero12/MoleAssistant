@@ -1,11 +1,12 @@
 """Opt-in timing with a deliberately closed, text-free event schema."""
 
+import argparse
 import json
 import logging
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import Context, ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from importlib import import_module
@@ -16,6 +17,7 @@ from typing import Any, Literal, TypedDict
 from uuid import uuid4
 
 LOGGER = logging.getLogger(__name__)
+DEFAULT_LOG = Path(__file__).resolve().parents[1] / ".mole" / "metrics.jsonl"
 RunKind = Literal["voice", "console"]
 CAPABILITIES = frozenset(
     {"greet", "help", "open_app", "change_volume", "set_mute", "standby", "shutdown"}
@@ -193,6 +195,10 @@ class LangfuseSink:
         self._client = client
 
     def __call__(self, record: TraceRecord) -> None:
+        # An ambient trace can carry user metadata. Isolate the exported span.
+        Context().run(self._send, record)
+
+    def _send(self, record: TraceRecord) -> None:
         with self._sdk.propagate_attributes(session_id=record["session_id"]):
             # Report measured phase latencies as metadata, since export happens after the turn.
             span = self._client.start_observation(
@@ -250,3 +256,16 @@ def configure(
     if external is None:
         return Recorder(local, kind=kind, model=model), None
     return Recorder(local, external, kind=kind, model=model), external.flush
+
+
+def metrics_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--metrics",
+        action="store_true",
+        help="Guarda métricas locales sin texto ni audio.",
+    )
+    parser.add_argument(
+        "--langfuse",
+        action="store_true",
+        help="Añade el envío opcional de métricas a Langfuse.",
+    )

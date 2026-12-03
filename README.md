@@ -31,7 +31,7 @@ uv sync --locked
 uv run --locked ruff check mole scripts tests voice-downloader
 uv run --locked ruff format --check mole scripts tests voice-downloader
 uv run --locked mypy
-uv run --locked pytest --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
 ```
 
 GitHub Actions runs quality checks on Windows and Linux, audits the locked
@@ -81,6 +81,75 @@ uv run --locked --extra voice python -m mole play voice startup.ready
 
 The [voice engine specification](specs/003-voice-engine/spec.md) tracks
 behavior and validation.
+
+## Local commands
+
+Use the voice window with commands enabled, or type commands in the
+diagnostic console. The console uses real Windows effects too.
+
+```powershell
+uv run --locked --extra voice python -m mole talk --commands
+uv run --locked python -m mole.commands
+```
+
+Try «Hola, Mole», «Abre la calculadora», «Abre Visual Studio Code»,
+«Abre el navegador», «Sube el volumen», «Silencia el ordenador»,
+«Activa el sonido», «Qué puedes hacer» or «Vuelve a la espera».
+«Cierra el asistente» asks for confirmation. Say or type «sí» within 20
+seconds to close, or «cancela» to discard it.
+
+The browser launcher prefers the registered Windows default among Edge,
+Chrome and Firefox, then tries an installed allowlisted browser. The
+volume commands adjust the default Windows playback endpoint by ten
+percentage points or set its mute state. Voice replies use the existing
+Spanish bank and fall back to text when an asset or output is unavailable.
+See the [command specification](specs/004-command-orchestration/spec.md).
+
+## Metrics and local evaluation
+
+Metrics are off by default. Add `--metrics` to the voice or console session to
+append timing and outcome records to `.mole/metrics.jsonl`. Each record
+contains random IDs, phase names, status codes, elapsed times and a known
+model label. No audio, transcript or command arguments are kept.
+
+```powershell
+uv run --locked --extra voice python -m mole talk --commands --metrics
+uv run --locked python -m mole.commands --metrics "Hola, Mole"
+uv run --locked python -m mole.evaluate --repeat 3
+```
+
+For optional Langfuse export, set `LANGFUSE_PUBLIC_KEY` and
+`LANGFUSE_SECRET_KEY` in the process environment. Set `LANGFUSE_BASE_URL` if
+your project uses a region other than the SDK default. Install the
+`telemetry` extra and pass `--langfuse`. It also keeps the local JSONL
+record, including if the remote sink cannot be used. The SDK exports the
+same allowlisted projection through an isolated tracer. Phase latencies
+are in the trace metadata.
+
+```powershell
+uv run --locked --extra voice --extra telemetry python -m mole talk --commands --langfuse
+```
+
+The text evaluation uses simulated Windows actions. For offline acoustic
+evaluation, place a JSON manifest in the ignored `.mole/` directory and
+provide an audio root. WAV paths are relative to that root, or to the
+manifest directory when `--audio-root` is omitted.
+
+```json
+{
+  "version": 1,
+  "cases": [
+    {"id": "sample", "wav": "calculator.wav", "expected_text": "Abre la calculadora.", "intent": "open_app"}
+  ]
+}
+```
+
+```powershell
+uv run --locked --extra voice python -m mole.evaluate --wav-manifest .mole/audio-eval.json --audio-root .mole/audio --model base
+```
+
+The [evaluation specification](specs/005-observability-evaluation/spec.md)
+defines the dataset, coverage limits and recorded baselines.
 
 The project's code is licensed under [Apache-2.0](LICENSE). The upstream
 Spec Kit scaffolding retains its [MIT license](.specify/LICENSE). Keep generated

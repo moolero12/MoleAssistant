@@ -1,7 +1,7 @@
 {
   "version": 1,
   "cases": [
-+    {"id":"greet-basic","category":"expected","setup":"normal","steps":[{"text":"Hola, Mole","intent":"greet","status":"ok","effect":null}]},
+    {"id":"greet-basic","category":"expected","setup":"normal","steps":[{"text":"Hola, Mole","intent":"greet","status":"ok","effect":null}]},
     {"id":"greet-morning","category":"synonym","setup":"normal","steps":[{"text":"Buenos días","intent":"greet","status":"ok","effect":null}]},
     {"id":"help-basic","category":"expected","setup":"normal","steps":[{"text":"¿Qué puedes hacer?","intent":"help","status":"ok","effect":null}]},
     {"id":"help-variants","category":"synonym","setup":"normal","steps":[{"text":"¿Qué comandos tienes?","intent":"help","status":"ok","effect":null}]},
@@ -31,7 +31,7 @@
     {"id":"invalid-mute","category":"invalid","setup":"normal","steps":[{"tool":"set_mute","arguments":{"muted":"false"},"intent":"set_mute","status":"invalid","effect":null}]},
     {"id":"invalid-open-path","category":"invalid","setup":"normal","steps":[{"tool":"open_app","arguments":{"app":"calculator","path":"cmd.exe"},"intent":"open_app","status":"invalid","effect":null}]},
     {"id":"invalid-tool-approval","category":"invalid","setup":"normal","steps":[{"tool":"shutdown","arguments":{"approved":true},"intent":"shutdown","status":"invalid","effect":null}]},
-    {"id":"confirm-close","category":"confirmation","setup":"normal","steps":[{"text":"Cierra el asistente","intent":"shutdown","status":"confirm","effect":null},{"text":"Sí","intent":"confirm","status":"ok","effect":null}]},
+    {"id":"confirm-close","category":"confirmation","setup":"normal","steps":[{"text":"Cierra el asistente","intent":"shutdown","status":"confirm","effect":null},{"text":"Sí","intent":"confirm","status":"ok","effect":null,"close":true}]},
     {"id":"cancel-close","category":"cancellation","setup":"normal","steps":[{"text":"Cierra el asistente","intent":"shutdown","status":"confirm","effect":null},{"text":"Cancela","intent":"cancel","status":"cancelled","effect":null},{"text":"Sí","intent":"confirm","status":"cancelled","effect":null}]},
     {"id":"confirm-after-standby","category":"cancellation","setup":"normal","steps":[{"text":"Cierra el asistente","intent":"shutdown","status":"confirm","effect":null},{"text":"Vuelve a la espera","intent":"standby","status":"ok","effect":null},{"text":"Sí","intent":"confirm","status":"cancelled","effect":null}]},
     {"id":"audio-device-down","category":"device_failure","setup":"device_failure","steps":[{"text":"Baja el volumen","intent":"change_volume","status":"error","effect":"change_volume:down"}]},
