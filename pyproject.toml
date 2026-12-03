@@ -17,7 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 voice = [
     # Faster Whisper 1.2.1 passes metadata_errors to av.open; PyAV 19 removed it.
-    "av<19",
+    "av<20",
     "faster-whisper>=1.2.1,<2",
     "sounddevice>=0.5.3,<1",
 ]
