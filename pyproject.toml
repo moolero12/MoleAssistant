@@ -1,0 +1,12 @@
+[project]
+name = "mole-assistant"
+version = "0.1.0"
+description = "A local-first personal voice assistant for Windows."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[tool.uv]
+package = false
