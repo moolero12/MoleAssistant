@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import local_audio
 from .assets import bank_asset
+from .telemetry import DEFAULT_LOG, configure, metrics_arguments
 from .voice import VoiceError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,7 @@ def parser() -> argparse.ArgumentParser:
     )
     talk.add_argument("--input-device", type=int)
     talk.add_argument("--output-device", type=int)
+    metrics_arguments(talk)
     talk.add_argument(
         "--commands",
         action="store_true",
@@ -125,6 +127,12 @@ def main(argv: list[str] | None = None) -> int:
                         args.audio_dir,
                         args.output_device,
                     )
+                recorder, flush = configure(
+                    DEFAULT_LOG if args.metrics or args.langfuse else None,
+                    args.langfuse,
+                    kind="voice",
+                    model=args.model,
+                )
                 try:
                     show_ptt(
                         lambda release, opened: local_audio.record_wav(
@@ -135,11 +143,15 @@ def main(argv: list[str] | None = None) -> int:
                         if cue is not None
                         else None,
                         respond=respond,
+                        recorder=recorder,
                     )
                 except tk.TclError as error:
                     raise VoiceError(
                         f"No se puede abrir la ventana de voz. {error}"
                     ) from error
+                finally:
+                    if flush is not None:
+                        flush()
     except (VoiceError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

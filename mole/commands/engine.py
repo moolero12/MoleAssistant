@@ -3,13 +3,14 @@
 from dataclasses import asdict, dataclass
 from threading import Lock
 from time import monotonic
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, Protocol, TypedDict, cast
 
 from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 from pydantic import ValidationError
 
+from ..telemetry import Outcome, Phase, finish_as, phase
 from .contracts import Arguments, Desktop, DesktopError, Intent, Reply
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .registry import Capability, desktop_capabilities
@@ -42,6 +43,25 @@ class Turn(TypedDict, total=False):
     reply: Reply
 
 
+class GraphNode(Protocol):
+    def __call__(self, state: Turn) -> Turn: ...
+
+
+def _measured(function: GraphNode, metric: Phase) -> GraphNode:
+    # Export only enum outcomes and registry names, never the graph state.
+    def node(state: Turn) -> Turn:
+        with phase(metric) as mark:
+            result = function(state)
+            intent = result.get("intent") or state.get("intent")
+            mark.capability = intent.name if intent is not None else None
+            reply = result.get("reply")
+            if reply is not None:
+                mark.outcome = Outcome(reply.status)
+        return result
+
+    return node
+
+
 class LocalTool(StructuredTool):
     """Keep local tool inputs outside ambient LangSmith tracing."""
 
@@ -61,11 +81,11 @@ class CommandEngine:
         self._registry = desktop_capabilities(desktop)
         self._allowed = frozenset(self._registry) if allowed is None else allowed
         graph = StateGraph(Turn)
-        graph.add_node("resolve_intent", self._resolve)
-        graph.add_node("validate", self._validate)
-        graph.add_node("authorize", self._authorize)
-        graph.add_node("execute", self._execute)
-        graph.add_node("respond", self._respond)
+        graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
+        graph.add_node("validate", _measured(self._validate, Phase.VALIDATION))
+        graph.add_node("authorize", _measured(self._authorize, Phase.AUTHORIZATION))
+        graph.add_node("execute", _measured(self._execute, Phase.EXECUTION))
+        graph.add_node("respond", _measured(self._respond, Phase.RESPONSE))
         graph.add_edge(START, "resolve_intent")
         graph.add_conditional_edges("resolve_intent", self._after_resolution)
         graph.add_conditional_edges("validate", self._after_validation)
@@ -138,7 +158,9 @@ class CommandEngine:
     def _invoke(self, turn: Turn) -> Turn:
         # A local turn never inherits remote tracing from the caller's environment.
         with tracing_context(enabled=False):
-            return cast(Turn, self._graph.invoke(turn))
+            result = cast(Turn, self._graph.invoke(turn))
+        finish_as(Outcome(result["reply"].status))
+        return result
 
     def tools(self) -> tuple[StructuredTool, ...]:
         return tuple(
@@ -180,6 +202,7 @@ class CommandSession:
             # Every subsequent turn consumes the previous request, including a failed one.
             pending, self._pending = self._pending, None
             if normalized in CONFIRM | CANCEL:
+                finish_as(Outcome.CANCELLED)
                 if pending is None:
                     return NO_PENDING
                 if monotonic() >= pending.expires:

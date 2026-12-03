@@ -2,10 +2,12 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from contextlib import nullcontext
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 from typing import Any
 
+from .telemetry import Outcome, Recorder, finish_as
 from .voice import MAX_RECORDING_SECONDS, SpokenReply, VoiceError, voice_turn
 
 
@@ -15,6 +17,7 @@ def show_ptt(
     cue: Callable[[], None] | None = None,
     *,
     respond: Callable[[str], SpokenReply] | None = None,
+    recorder: Recorder | None = None,
 ) -> None:
     root = tk.Tk()
     root.title("M.O.L.E. · Voz")
@@ -41,14 +44,17 @@ def show_ptt(
 
     def run() -> None:
         try:
-            text = voice_turn(
-                lambda stop: record(stop, opened), transcribe, release, cancel, cue
-            )
-            # Commands only run for a completed capture and after the mic is closed.
-            if text and respond is not None and not cancel.is_set():
-                results.put(respond(text))
-            else:
-                results.put(text)
+            with recorder.turn() if recorder is not None else nullcontext():
+                text = voice_turn(
+                    lambda stop: record(stop, opened), transcribe, release, cancel, cue
+                )
+                # Commands only run for a completed capture and after the mic is closed.
+                if cancel.is_set():
+                    finish_as(Outcome.CANCELLED)
+                    outcome = None
+                else:
+                    outcome = respond(text) if text and respond is not None else text
+            results.put(outcome)
         # A failed worker must release the UI even for an unexpected library error.
         except Exception as error:  # noqa: BLE001
             results.put(error)

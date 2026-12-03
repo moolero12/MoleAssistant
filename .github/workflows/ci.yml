@@ -44,10 +44,10 @@ jobs:
       - run: uv run --locked ruff check mole scripts tests voice-downloader
       - run: uv run --locked ruff format --check mole scripts tests voice-downloader
       - run: uv run --locked mypy
-      - run: uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
-      # Exercise the native decoder on Windows without devices or a model download.
+      - run: uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+      # Exercise the optional SDKs without devices, model weights, or network export.
       - if: runner.os == 'Windows'
-        run: uv run --locked --extra voice pytest tests/test_voice.py -k optional_decoder
+        run: uv run --locked --extra voice --extra telemetry pytest tests/test_voice.py tests/test_telemetry.py -k 'optional_decoder or optional_sdk'
 
   dependency-audit:
     runs-on: ubuntu-latest

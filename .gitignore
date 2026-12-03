@@ -12,3 +12,4 @@ __pycache__/
 /assets/audio/voice/
 /assets/audio/sfx/
 /models/
+/.mole/

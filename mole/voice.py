@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Event
 
+from .telemetry import Outcome, Phase, finish_as, phase
+
 MAX_RECORDING_SECONDS = 15
 
 
@@ -28,16 +30,32 @@ def voice_turn(
 ) -> str | None:
     """Return None if cancelled, an empty string if no speech was detected."""
     if cancel.is_set() or release.is_set():
+        finish_as(Outcome.CANCELLED)
         return None
-    wav = record(release)
+    with phase(Phase.CAPTURE) as capture:
+        wav = record(release)
+        if cancel.is_set():
+            capture.outcome = Outcome.CANCELLED
+        elif not wav:
+            capture.outcome = Outcome.NO_SPEECH
     if cancel.is_set():
+        finish_as(Outcome.CANCELLED)
         return None
     if not wav:
+        finish_as(Outcome.NO_SPEECH)
         return ""
     # Recording owns and closes its stream before anything can play.
     if cue is not None:
-        cue()
+        with phase(Phase.CUE):
+            cue()
     if cancel.is_set():
+        finish_as(Outcome.CANCELLED)
         return None
-    text = transcribe(wav)
-    return None if cancel.is_set() else text
+    with phase(Phase.TRANSCRIPTION) as recognition:
+        text = transcribe(wav)
+        if cancel.is_set():
+            recognition.outcome = Outcome.CANCELLED
+        elif not text:
+            recognition.outcome = Outcome.NO_SPEECH
+    finish_as(recognition.outcome)
+    return None if recognition.outcome == Outcome.CANCELLED else text
