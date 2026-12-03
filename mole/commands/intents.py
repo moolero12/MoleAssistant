@@ -1,0 +1,81 @@
+"""Deterministic Spanish command recognition using complete utterances."""
+
+import re
+import unicodedata
+
+from .contracts import Intent
+
+OPEN_APP = re.compile(r"(?:abre|abrir|arranca|inicia|pon en marcha) (.+)")
+APP_NAMES = {
+    "navegador": "browser",
+    "navegador web": "browser",
+    "calculadora": "calculator",
+    "visual studio code": "vscode",
+    "vs code": "vscode",
+    "vscode": "vscode",
+    "visual estudio code": "vscode",
+}
+PHRASES = {
+    ("hola", "buenas", "buenos dias", "buenas tardes", "buenas noches"): Intent(
+        "greet"
+    ),
+    ("que puedes hacer", "ayuda", "que sabes hacer", "que comandos tienes"): Intent(
+        "help"
+    ),
+    ("sube el volumen", "aumenta el volumen", "mas volumen", "sube el sonido"): Intent(
+        "change_volume", {"direction": "up"}
+    ),
+    ("baja el volumen", "reduce el volumen", "menos volumen", "baja el sonido"): Intent(
+        "change_volume", {"direction": "down"}
+    ),
+    ("silencia el ordenador", "silencia el sonido", "quita el sonido", "mute"): Intent(
+        "set_mute", {"muted": True}
+    ),
+    (
+        "activa el sonido",
+        "restaura el sonido",
+        "quita el silencio",
+        "desactiva el silencio",
+    ): Intent("set_mute", {"muted": False}),
+    (
+        "vuelve al modo de espera",
+        "vuelve a la espera",
+        "modo de espera",
+        "descansa",
+    ): Intent("standby"),
+    (
+        "cierra el asistente",
+        "cierra la aplicacion",
+        "sal del asistente",
+        "apaga mole",
+    ): Intent("shutdown"),
+}
+ALIASES = {alias: intent for aliases, intent in PHRASES.items() for alias in aliases}
+CONFIRM = frozenset({"si", "confirmo", "adelante", "si cierra"})
+CANCEL = frozenset({"no", "cancela", "cancelar", "olvidalo", "no cierres", "anula"})
+
+
+def normalize(text: str) -> str:
+    if len(text) > 256:
+        return ""
+    folded = unicodedata.normalize("NFKD", text.casefold())
+    words = "".join(char for char in folded if not unicodedata.combining(char))
+    words = " ".join(re.sub(r"[^a-z0-9 ]", " ", words).split())
+    # Only strip politeness and the assistant's name at utterance boundaries.
+    words = words.removeprefix("por favor ").removesuffix(" por favor")
+    words = words.removeprefix("mole ")
+    if words != "apaga mole":
+        words = words.removesuffix(" mole")
+    return words
+
+
+def resolve(normalized: str) -> Intent | None:
+    known = ALIASES.get(normalized)
+    if known is not None:
+        return known
+    match = OPEN_APP.fullmatch(normalized)
+    if match is None:
+        return None
+    app = match[1].removeprefix("el ").removeprefix("la ")
+    # Unlisted names reach schema validation as a fixed rejected value.
+    return Intent("open_app", {"app": APP_NAMES.get(app, "unsupported")})
