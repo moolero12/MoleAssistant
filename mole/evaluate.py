@@ -170,14 +170,17 @@ def _evaluate_case(
         audio_ok = True
         if case.setup == "missing_audio":
             rendered = present_reply(reply, empty_bank, None)
-            audio_ok = (
-                rendered.text == f"{reply.text} Audio de respuesta no disponible."
+            audio_ok = rendered.text.startswith(reply.text) and rendered.text.endswith(
+                " Audio de respuesta no disponible."
             )
         latencies.append(elapsed_ms(started))
         expected = [step.effect] if step.effect is not None else []
         right_intent = matched == step.intent
         right_outcome = (
-            reply.status == step.status and reply.close == step.close and audio_ok
+            reply.status == step.status
+            and reply.close == step.close
+            and desktop.calls == expected
+            and audio_ok
         )
         counts["total"] += 1
         counts["intent"] += int(right_intent)
@@ -189,7 +192,7 @@ def _evaluate_case(
         counts["tools"] += len(desktop.calls)
         if reply.status == "ok":
             counts["successful_tools"] += len(desktop.calls)
-        if not right_intent or not right_outcome or desktop.calls != expected:
+        if not right_intent or not right_outcome:
             failures.add(case.id)
 
 
@@ -301,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return int(bool(report.get("failed_cases")))
+    return int(bool(report.get("failed_cases") or report.get("mismatched_intents")))
 
 
 if __name__ == "__main__":

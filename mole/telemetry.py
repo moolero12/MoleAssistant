@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Lock
 from time import perf_counter_ns
 from typing import Any, Literal, TypedDict
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 LOGGER = logging.getLogger(__name__)
@@ -225,6 +226,29 @@ def langfuse_sink() -> LangfuseSink | None:
             "Faltan las credenciales de Langfuse. Se guardarán métricas locales."
         )
         return None
+    base_url = (
+        os.getenv("LANGFUSE_BASE_URL", "").strip()
+        or os.getenv("LANGFUSE_HOST", "").strip()
+        or "https://cloud.langfuse.com"
+    )
+    try:
+        endpoint = urlsplit(base_url)
+        if (
+            endpoint.scheme != "https"
+            or not endpoint.hostname
+            or endpoint.port == 0
+            or endpoint.username is not None
+            or endpoint.password is not None
+            or endpoint.query
+            or endpoint.fragment
+            or any(character.isspace() or character == "\\" for character in base_url)
+        ):
+            raise ValueError("Invalid Langfuse endpoint")
+    except ValueError:
+        LOGGER.warning(
+            "Langfuse requiere una URL HTTPS válida. Se guardarán métricas locales."
+        )
+        return None
     try:
         sdk = import_module("langfuse")
         trace = import_module("opentelemetry.sdk.trace")
@@ -236,6 +260,10 @@ def langfuse_sink() -> LangfuseSink | None:
         client = sdk.Langfuse(
             public_key=public,
             secret_key=secret,
+            base_url=base_url,
+            # Use explicit labels so the SDK cannot attach identifiers from the environment.
+            environment="desktop",
+            release="mole-local",
             timeout=2,
             tracer_provider=provider,
             should_export_span=lambda span: span.name == "mole.turn",
