@@ -15,6 +15,10 @@ voice = [
     "faster-whisper>=1.2.1,<2",
     "sounddevice>=0.5.3,<1",
 ]
+telemetry = [
+    "langfuse>=5,<6",
+    "opentelemetry-sdk>=1.30,<2",
+]
 
 [dependency-groups]
 dev = [
