@@ -8,6 +8,14 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.optional-dependencies]
+voice = [
+    # Faster Whisper 1.2.1 passes metadata_errors to av.open; PyAV 19 removed it.
+    "av<19",
+    "faster-whisper>=1.2.1,<2",
+    "sounddevice>=0.5.3,<1",
+]
+
 [dependency-groups]
 dev = [
     "mypy>=1.19.1",
@@ -25,10 +33,11 @@ target-version = "py312"
 
 [tool.mypy]
 check_untyped_defs = true
-files = ["scripts", "voice-downloader"]
+files = ["mole", "scripts", "tests", "voice-downloader"]
 
 [tool.pytest.ini_options]
-testpaths = ["scripts", "voice-downloader"]
+testpaths = ["scripts", "tests", "voice-downloader"]
+pythonpath = ["."]
 addopts = "--strict-config --strict-markers"
 
 [tool.coverage.run]

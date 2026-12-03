@@ -11,3 +11,4 @@ __pycache__/
 /.coverage
 /assets/audio/voice/
 /assets/audio/sfx/
+/models/

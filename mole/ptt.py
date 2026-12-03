@@ -1,0 +1,134 @@
+"""Hold-to-talk window with a worker that owns capture and recognition."""
+
+import tkinter as tk
+from collections.abc import Callable
+from queue import Empty, SimpleQueue
+from threading import Event, Thread
+from typing import Any
+
+from .voice import MAX_RECORDING_SECONDS, VoiceError, voice_turn
+
+
+def show_ptt(
+    record: Callable[[Event, Event], bytes],
+    transcribe: Callable[[bytes], str],
+    cue: Callable[[], None] | None = None,
+) -> None:
+    root = tk.Tk()
+    root.title("M.O.L.E. · Voz")
+    root.minsize(420, 190)
+    root.configure(padx=22, pady=18)
+    status = tk.StringVar(value="Micrófono cerrado")
+    result = tk.StringVar(value="")
+    tk.Label(
+        root,
+        text=f"Mantén pulsado el botón o Espacio. Límite de {MAX_RECORDING_SECONDS} s.",
+    ).pack(anchor="w")
+    button = tk.Button(root, text="Mantén pulsado para hablar", takefocus=True)
+    button.pack(fill="x", pady=12)
+    tk.Label(root, textvariable=status, anchor="w").pack(fill="x")
+    tk.Label(
+        root, textvariable=result, wraplength=480, justify="left", anchor="w"
+    ).pack(fill="x")
+
+    release, cancel, opened = Event(), Event(), Event()
+    results: SimpleQueue[str | None | Exception] = SimpleQueue()
+    busy = False
+    closing = False
+    held: str | None = None
+
+    def run() -> None:
+        try:
+            results.put(
+                voice_turn(
+                    lambda stop: record(stop, opened), transcribe, release, cancel, cue
+                )
+            )
+        # A failed worker must release the UI even for an unexpected library error.
+        except Exception as error:  # noqa: BLE001
+            results.put(error)
+
+    def poll() -> None:
+        nonlocal busy
+        try:
+            outcome = results.get_nowait()
+        except Empty:
+            if opened.is_set() and not release.is_set() and not closing:
+                status.set("Escuchando…")
+            root.after(30, poll)
+            return
+        busy = False
+        if closing:
+            root.destroy()
+        else:
+            status.set("Micrófono cerrado")
+            if isinstance(outcome, VoiceError):
+                result.set(str(outcome))
+            elif isinstance(outcome, Exception):
+                result.set(f"Fallo del motor de voz ({type(outcome).__name__}).")
+            elif outcome is None:
+                result.set("Captura cancelada.")
+            else:
+                result.set(outcome or "No he detectado voz.")
+
+    def press(source: str) -> str:
+        nonlocal busy, held, release
+        if held is None and not busy and not closing:
+            if source == "mouse":
+                button.focus_set()
+            held, busy = source, True
+            release = Event()
+            cancel.clear()
+            opened.clear()
+            status.set("Abriendo el micrófono…")
+            result.set("")
+            Thread(target=run, name="mole-voice").start()
+            root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
+            root.after(30, poll)
+        return "break"
+
+    def stop(source: str) -> str:
+        nonlocal held
+        if source == held:
+            held = None
+            release.set()
+            if busy:
+                status.set("Procesando audio…")
+        return "break"
+
+    def capture_limit(signal: Event) -> None:
+        if signal is release and busy and not release.is_set():
+            release.set()
+            status.set("Procesando audio…")
+
+    def focus_changed(_: Any) -> None:
+        def cancel_if_unfocused() -> None:
+            nonlocal held
+            if not closing and root.focus_displayof() is None:
+                held = None
+                if busy and not release.is_set():
+                    cancel.set()
+                    release.set()
+                    status.set("Cerrando el micrófono…")
+
+        root.after_idle(cancel_if_unfocused)
+
+    def close() -> None:
+        nonlocal closing
+        closing = True
+        cancel.set()
+        release.set()
+        if busy:
+            status.set("Cerrando…")
+        else:
+            root.destroy()
+
+    root.bind("<KeyPress-space>", lambda _: press("space"))
+    root.bind("<KeyRelease-space>", lambda _: stop("space"))
+    button.bind("<KeyPress-space>", lambda _: press("space"))
+    button.bind("<KeyRelease-space>", lambda _: stop("space"))
+    button.bind("<ButtonPress-1>", lambda _: press("mouse"))
+    button.bind("<ButtonRelease-1>", lambda _: stop("mouse"))
+    root.bind("<FocusOut>", focus_changed)
+    root.protocol("WM_DELETE_WINDOW", close)
+    root.mainloop()

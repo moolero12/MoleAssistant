@@ -41,10 +41,13 @@ jobs:
           version: '0.13.12'
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --locked ruff check scripts voice-downloader
-      - run: uv run --locked ruff format --check scripts voice-downloader
+      - run: uv run --locked ruff check mole scripts tests voice-downloader
+      - run: uv run --locked ruff format --check mole scripts tests voice-downloader
       - run: uv run --locked mypy
-      - run: uv run --locked pytest --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+      - run: uv run --locked pytest --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+      # Exercise the native decoder on Windows without devices or a model download.
+      - if: runner.os == 'Windows'
+        run: uv run --locked --extra voice pytest tests/test_voice.py -k optional_decoder
 
   dependency-audit:
     runs-on: ubuntu-latest
