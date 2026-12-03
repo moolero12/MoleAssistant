@@ -25,6 +25,9 @@ telemetry = [
     "langfuse>=5,<6",
     "opentelemetry-sdk>=1.30,<2",
 ]
+wake = [
+    "vosk>=0.3.45,<0.4",
+]
 
 [dependency-groups]
 dev = [

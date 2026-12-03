@@ -73,11 +73,17 @@ def check_output(device: int | None) -> None:
 
 
 def record_wav(
-    device: int | None, release: Event, opened: Event | None = None
+    device: int | None,
+    release: Event,
+    opened: Event | None = None,
+    *,
+    seconds: int = MAX_RECORDING_SECONDS,
 ) -> bytes:
+    if not 1 <= seconds <= MAX_RECORDING_SECONDS:
+        raise VoiceError("La captura debe durar entre 1 y 15 segundos.")
     sd = voice_module("sounddevice")
     rate, channels = input_format(device)
-    max_bytes = rate * channels * PCM_BYTES * MAX_RECORDING_SECONDS
+    max_bytes = rate * channels * PCM_BYTES * seconds
     pcm = bytearray()
     if release.is_set():
         return b""
@@ -105,7 +111,7 @@ def record_wav(
         ):
             if opened is not None:
                 opened.set()
-            deadline = monotonic() + MAX_RECORDING_SECONDS
+            deadline = monotonic() + seconds
             while (
                 not full.is_set() and monotonic() < deadline and not release.wait(0.02)
             ):

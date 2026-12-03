@@ -1,6 +1,7 @@
 """Local voice commands for M.O.L.E."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ def parser() -> argparse.ArgumentParser:
         description="Diagnóstico y motor de voz local de M.O.L.E."
     )
     cli.add_argument("--models-dir", type=Path, default=ROOT / "models" / "voice")
+    cli.add_argument("--wake-models-dir", type=Path, default=ROOT / "models" / "wake")
     cli.add_argument("--audio-dir", type=Path, default=ROOT / "assets" / "audio")
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="Lista de dispositivos y sus IDs.")
@@ -53,6 +55,18 @@ def parser() -> argparse.ArgumentParser:
     play.add_argument("bank", choices=("sfx", "voice"))
     play.add_argument("clip")
     play.add_argument("--output-device", type=int)
+    talk.add_argument(
+        "--wake",
+        action="store_true",
+        help="Ofrece la activación opcional con «Oye, Mole».",
+    )
+    wake = commands.add_parser("wake", help="Prepara o evalúa el detector local.")
+    wake_commands = wake.add_subparsers(dest="operation", required=True)
+    wake_commands.add_parser("fetch", help="Descarga el modelo público de activación.")
+    evaluate = wake_commands.add_parser(
+        "evaluate", help="Evalúa un manifiesto de WAV locales etiquetados."
+    )
+    evaluate.add_argument("manifest", type=Path)
     return cli
 
 
@@ -98,11 +112,22 @@ def main(argv: list[str] | None = None) -> int:
                     raise VoiceError("Indica la ruta de un archivo WAV local.")
                 text = local_audio.recognizer(args.models_dir / args.model)(args.wav)
                 print(text or "No he detectado voz.")
+            case "wake":
+                if args.operation == "fetch":
+                    from .wake import fetch_model
+
+                    print(fetch_model(args.wake_models_dir))
+                else:
+                    from .wake_eval import evaluate_manifest
+
+                    report = evaluate_manifest(args.manifest, args.wake_models_dir)
+                    print(json.dumps(report, ensure_ascii=False, indent=2))
+                    return int(bool(report["mismatched_cases"]))
             case "talk":
                 try:
                     import tkinter as tk
 
-                    from .ptt import show_ptt
+                    from .ptt import WakeMode, show_ptt
                 except ImportError as error:
                     raise VoiceError(
                         "Se necesita una instalación de Python con Tk."
@@ -127,6 +152,28 @@ def main(argv: list[str] | None = None) -> int:
                         args.audio_dir,
                         args.output_device,
                     )
+                wake_mode = None
+                if args.wake:
+                    from .wake import WAKE_CAPTURE_SECONDS, wake_listener
+
+                    wake_clip = None
+                    try:
+                        wake_clip = bank_asset(args.audio_dir, "sfx", "listen_start")
+                    except VoiceError:
+                        # The window still shows when command capture starts.
+                        pass
+                    wake_mode = WakeMode(
+                        wake_listener(args.wake_models_dir, args.input_device),
+                        lambda release, opened: local_audio.record_wav(
+                            args.input_device,
+                            release,
+                            opened,
+                            seconds=WAKE_CAPTURE_SECONDS,
+                        ),
+                        (lambda: local_audio.play_wav(wake_clip, args.output_device))
+                        if wake_clip is not None
+                        else None,
+                    )
                 recorder, flush = configure(
                     DEFAULT_LOG if args.metrics or args.langfuse else None,
                     args.langfuse,
@@ -144,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
                         else None,
                         respond=respond,
                         recorder=recorder,
+                        wake=wake_mode,
                     )
                 except tk.TclError as error:
                     raise VoiceError(
