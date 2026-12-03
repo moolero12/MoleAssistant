@@ -38,6 +38,7 @@ any wake-word model separately before enabling it.
 - Write source, comments, public documentation, and configuration in UTF-8.
   Keep filenames, Python identifiers, code comments, and primary docs in English.
   Use Spanish in conversation and assistant voice responses.
+- Write GitHub pull request titles, descriptions, and comments in Castilian Spanish.
 - Type public Python interfaces. Use readable names and small modules. Add a
   short English comment explaining the purpose or constraint of each new
   feature where that context helps future contributors.

@@ -1,6 +1,7 @@
 """Device-independent coordination for a single voice capture."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from threading import Event
 
 MAX_RECORDING_SECONDS = 15
@@ -8,6 +9,14 @@ MAX_RECORDING_SECONDS = 15
 
 class VoiceError(Exception):
     """A voice operation failed in a way the user can act on."""
+
+
+@dataclass(frozen=True)
+class SpokenReply:
+    """Local presentation after an optional post-transcription action."""
+
+    text: str
+    close: bool = False
 
 
 def voice_turn(

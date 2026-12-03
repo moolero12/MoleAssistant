@@ -36,6 +36,11 @@ def parser() -> argparse.ArgumentParser:
     talk.add_argument("--input-device", type=int)
     talk.add_argument("--output-device", type=int)
     talk.add_argument(
+        "--commands",
+        action="store_true",
+        help="Ejecuta comandos locales tras transcribir.",
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -109,6 +114,17 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if cue is not None:
                     local_audio.check_output(args.output_device)
+                respond = None
+                if args.commands:
+                    from .commands.engine import CommandEngine, CommandSession
+                    from .commands.voice_bridge import voice_responder
+                    from .commands.windows import WindowsDesktop
+
+                    respond = voice_responder(
+                        CommandSession(CommandEngine(WindowsDesktop())),
+                        args.audio_dir,
+                        args.output_device,
+                    )
                 try:
                     show_ptt(
                         lambda release, opened: local_audio.record_wav(
@@ -118,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                         (lambda: local_audio.play_wav(cue, args.output_device))
                         if cue is not None
                         else None,
+                        respond=respond,
                     )
                 except tk.TclError as error:
                     raise VoiceError(

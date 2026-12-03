@@ -31,7 +31,7 @@ uv sync --locked
 uv run --locked ruff check mole scripts tests voice-downloader
 uv run --locked ruff format --check mole scripts tests voice-downloader
 uv run --locked mypy
-uv run --locked pytest --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
 ```
 
 GitHub Actions runs quality checks on Windows and Linux, audits the locked
@@ -81,6 +81,29 @@ uv run --locked --extra voice python -m mole play voice startup.ready
 
 The [voice engine specification](specs/003-voice-engine/spec.md) tracks
 behavior and validation.
+
+## Local commands
+
+Use the voice window with commands enabled, or type commands in the
+diagnostic console. The console uses real Windows effects too.
+
+```powershell
+uv run --locked --extra voice python -m mole talk --commands
+uv run --locked python -m mole.commands
+```
+
+Try «Hola, Mole», «Abre la calculadora», «Abre Visual Studio Code»,
+«Abre el navegador», «Sube el volumen», «Silencia el ordenador»,
+«Activa el sonido», «Qué puedes hacer» or «Vuelve a la espera».
+«Cierra el asistente» asks for confirmation. Say or type «sí» within 20
+seconds to close, or «cancela» to discard it.
+
+The browser launcher prefers the registered Windows default among Edge,
+Chrome and Firefox, then tries an installed allowlisted browser. The
+volume commands adjust the default Windows playback endpoint by ten
+percentage points or set its mute state. Voice replies use the existing
+Spanish bank and fall back to text when an asset or output is unavailable.
+See the [command specification](specs/004-command-orchestration/spec.md).
 
 The project's code is licensed under [Apache-2.0](LICENSE). The upstream
 Spec Kit scaffolding retains its [MIT license](.specify/LICENSE). Keep generated

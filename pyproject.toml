@@ -6,7 +6,13 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = [
+    "langchain-core>=1.2,<2",
+    "langgraph>=1.0,<2",
+    "langsmith>=0.5,<1",
+    "pydantic>=2.12,<3",
+    "pycaw>=20251023; sys_platform == 'win32'",
+]
 
 [project.optional-dependencies]
 voice = [

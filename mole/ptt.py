@@ -6,13 +6,15 @@ from queue import Empty, SimpleQueue
 from threading import Event, Thread
 from typing import Any
 
-from .voice import MAX_RECORDING_SECONDS, VoiceError, voice_turn
+from .voice import MAX_RECORDING_SECONDS, SpokenReply, VoiceError, voice_turn
 
 
 def show_ptt(
     record: Callable[[Event, Event], bytes],
     transcribe: Callable[[bytes], str],
     cue: Callable[[], None] | None = None,
+    *,
+    respond: Callable[[str], SpokenReply] | None = None,
 ) -> None:
     root = tk.Tk()
     root.title("M.O.L.E. · Voz")
@@ -32,18 +34,21 @@ def show_ptt(
     ).pack(fill="x")
 
     release, cancel, opened = Event(), Event(), Event()
-    results: SimpleQueue[str | None | Exception] = SimpleQueue()
+    results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
     busy = False
     closing = False
     held: str | None = None
 
     def run() -> None:
         try:
-            results.put(
-                voice_turn(
-                    lambda stop: record(stop, opened), transcribe, release, cancel, cue
-                )
+            text = voice_turn(
+                lambda stop: record(stop, opened), transcribe, release, cancel, cue
             )
+            # Commands only run for a completed capture and after the mic is closed.
+            if text and respond is not None and not cancel.is_set():
+                results.put(respond(text))
+            else:
+                results.put(text)
         # A failed worker must release the UI even for an unexpected library error.
         except Exception as error:  # noqa: BLE001
             results.put(error)
@@ -68,6 +73,10 @@ def show_ptt(
                 result.set(f"Fallo del motor de voz ({type(outcome).__name__}).")
             elif outcome is None:
                 result.set("Captura cancelada.")
+            elif isinstance(outcome, SpokenReply):
+                result.set(outcome.text)
+                if outcome.close:
+                    close()
             else:
                 result.set(outcome or "No he detectado voz.")
 
