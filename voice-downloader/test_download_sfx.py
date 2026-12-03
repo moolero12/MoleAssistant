@@ -1,17 +1,16 @@
-from contextlib import redirect_stderr, redirect_stdout
-from io import BytesIO, StringIO
 import json
 import os
+import unittest
+import wave
+from contextlib import redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
-import wave
 
 import download_sfx
 from download import APIError
-
 
 VOICE_RATE = 24_000
 SOURCE_RATE = 48_000
@@ -31,12 +30,19 @@ class CueDownloadTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.output = Path(directory.name)
-        self.api = self.enterContext(patch.object(download_sfx, "ElevenLabs")).return_value
+        self.api = self.enterContext(
+            patch.object(download_sfx, "ElevenLabs")
+        ).return_value
         self.api.get_json.return_value = {
-            "tier": "payg", "status": "active", "character_limit": 10_000, "character_count": 40,
+            "tier": "payg",
+            "status": "active",
+            "character_limit": 10_000,
+            "character_count": 40,
         }
         self.api.request.return_value = (stereo_effect(), "sfx-request", "40")
-        self.enterContext(patch.dict(os.environ, {"ELEVENLABS_API_KEY": "test-key"}, clear=True))
+        self.enterContext(
+            patch.dict(os.environ, {"ELEVENLABS_API_KEY": "test-key"}, clear=True)
+        )
 
     def run_cli(self, *args):
         output = StringIO()
@@ -51,8 +57,12 @@ class CueDownloadTests(unittest.TestCase):
         status, output = self.run_cli("--execute")
         self.assertEqual(status, 0, output)
         first_request = self.api.request.call_args_list[0].args
-        self.assertEqual(first_request[:2], ("POST", "/v1/sound-generation?output_format=wav_24000"))
-        self.assertEqual(json.loads(first_request[2])["model_id"], "eleven_text_to_sound_v3")
+        self.assertEqual(
+            first_request[:2], ("POST", "/v1/sound-generation?output_format=wav_24000")
+        )
+        self.assertEqual(
+            json.loads(first_request[2])["model_id"], "eleven_text_to_sound_v3"
+        )
         self.assertEqual(self.api.request.call_count, 8)
 
         with wave.open(str(self.output / "listen_start.wav"), "rb") as wav:
@@ -71,7 +81,9 @@ class CueDownloadTests(unittest.TestCase):
         self.api.request.assert_not_called()
 
     def test_interrupted_publication_uses_saved_audio_without_second_post(self):
-        with patch.object(download_sfx, "publish_cue", side_effect=OSError("interrupted")):
+        with patch.object(
+            download_sfx, "publish_cue", side_effect=OSError("interrupted")
+        ):
             self.assertEqual(self.run_cli("--execute")[0], 1)
         self.assertEqual(self.api.request.call_count, 1)
         self.assertTrue((self.output / ".listen_start.received.wav").is_file())

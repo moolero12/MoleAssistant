@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keep the Python lock and CI actions current via reviewable PRs.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
