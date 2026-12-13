@@ -5,6 +5,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
+from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from .telemetry import Outcome, Recorder, finish_as
@@ -21,10 +22,9 @@ def show_ptt(
 ) -> None:
     root = tk.Tk()
     root.title("M.O.L.E. · Voz")
-    root.minsize(420, 190)
+    root.minsize(460, 270)
     root.configure(padx=22, pady=18)
     status = tk.StringVar(value="Micrófono cerrado")
-    result = tk.StringVar(value="")
     tk.Label(
         root,
         text=f"Mantén pulsado el botón o Espacio. Límite de {MAX_RECORDING_SECONDS} s.",
@@ -32,9 +32,15 @@ def show_ptt(
     button = tk.Button(root, text="Mantén pulsado para hablar", takefocus=True)
     button.pack(fill="x", pady=12)
     tk.Label(root, textvariable=status, anchor="w").pack(fill="x")
-    tk.Label(
-        root, textvariable=result, wraplength=480, justify="left", anchor="w"
-    ).pack(fill="x")
+    # Keep long remote summaries readable without growing the window indefinitely.
+    result = ScrolledText(root, width=64, height=10, wrap="word", state="disabled")
+    result.pack(fill="both", expand=True, pady=(8, 0))
+
+    def show_result(text: str) -> None:
+        result.configure(state="normal")
+        result.delete("1.0", "end")
+        result.insert("1.0", text)
+        result.configure(state="disabled")
 
     release, cancel, opened = Event(), Event(), Event()
     results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
@@ -74,17 +80,17 @@ def show_ptt(
         else:
             status.set("Micrófono cerrado")
             if isinstance(outcome, VoiceError):
-                result.set(str(outcome))
+                show_result(str(outcome))
             elif isinstance(outcome, Exception):
-                result.set(f"Fallo del motor de voz ({type(outcome).__name__}).")
+                show_result(f"Fallo del motor de voz ({type(outcome).__name__}).")
             elif outcome is None:
-                result.set("Captura cancelada.")
+                show_result("Captura cancelada.")
             elif isinstance(outcome, SpokenReply):
-                result.set(outcome.text)
+                show_result(outcome.text)
                 if outcome.close:
                     close()
             else:
-                result.set(outcome or "No he detectado voz.")
+                show_result(outcome or "No he detectado voz.")
 
     def press(source: str) -> str:
         nonlocal busy, held, release
@@ -96,7 +102,7 @@ def show_ptt(
             cancel.clear()
             opened.clear()
             status.set("Abriendo el micrófono…")
-            result.set("")
+            show_result("")
             Thread(target=run, name="mole-voice").start()
             root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
             root.after(30, poll)
@@ -142,6 +148,8 @@ def show_ptt(
     root.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<KeyPress-space>", lambda _: press("space"))
     button.bind("<KeyRelease-space>", lambda _: stop("space"))
+    result.bind("<KeyPress-space>", lambda _: press("space"))
+    result.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<ButtonPress-1>", lambda _: press("mouse"))
     button.bind("<ButtonRelease-1>", lambda _: stop("mouse"))
     root.bind("<FocusOut>", focus_changed)

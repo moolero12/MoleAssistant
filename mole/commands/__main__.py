@@ -5,8 +5,10 @@ import sys
 from contextlib import nullcontext
 
 from ..telemetry import DEFAULT_LOG, configure, metrics_arguments
+from ..voice import VoiceError
 from .contracts import Reply
 from .engine import CommandEngine, CommandSession
+from .notes import FastApiNotes
 from .windows import WindowsDesktop
 
 
@@ -17,9 +19,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "command", nargs="?", help="Comando único. Sin argumentos abre una sesión."
     )
+    parser.add_argument("--remote-notes", action="store_true")
     metrics_arguments(parser)
     args = parser.parse_args(argv)
-    session = CommandSession(CommandEngine(WindowsDesktop()))
+    try:
+        notes = FastApiNotes.from_environment() if args.remote_notes else None
+    except VoiceError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    session = CommandSession(CommandEngine(WindowsDesktop(), notes=notes))
     recorder, flush = configure(
         DEFAULT_LOG if args.metrics or args.langfuse else None,
         args.langfuse,

@@ -26,6 +26,20 @@ class Mute(Arguments):
     muted: bool
 
 
+class NotesSummary(Arguments):
+    ruta: Literal["openclaw", "groq_directo"]
+    resumen: str
+    fuentes: list[str]
+
+
+class NotesError(Exception):
+    """An expected remote notes failure safe to display."""
+
+
+class Notes(Protocol):
+    def summarize(self) -> NotesSummary: ...
+
+
 @dataclass(frozen=True)
 class Intent:
     name: str

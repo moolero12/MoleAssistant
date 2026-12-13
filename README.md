@@ -105,6 +105,24 @@ percentage points or set its mute state. Voice replies use the existing
 Spanish bank and fall back to text when an asset or output is unavailable.
 See the [command specification](specs/004-command-orchestration/spec.md).
 
+## VPS notes from Windows
+
+With the SSH alias `vps-codex` available, launch the configured voice client
+from PowerShell. Use push-to-talk and say «Resume las notas del proyecto».
+The window shows the Spanish summary, source files and the route chosen by
+FastAPI. It can use OpenClaw or its direct Groq fallback. Local commands
+continue to run on Windows.
+
+```powershell
+.\scripts\talk-vps.ps1
+.\scripts\talk-vps.ps1 -Check
+```
+
+`-Check` runs the same command using text input for diagnosis. The launcher
+forwards port 18890 over SSH, reads the FastAPI token for the client process
+and closes the tunnel on exit. The microphone stays local. One recognized notes
+request can use the remote provider budget. See the [VPS notes specification](specs/007-vps-notes/spec.md).
+
 ## Metrics and local evaluation
 
 Metrics are off by default. Add `--metrics` to the voice or console session to

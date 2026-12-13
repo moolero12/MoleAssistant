@@ -11,7 +11,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from ..telemetry import Outcome, Phase, finish_as, phase
-from .contracts import Arguments, Desktop, DesktopError, Intent, Reply
+from .contracts import Arguments, Desktop, DesktopError, Intent, Notes, Reply
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .registry import Capability, desktop_capabilities
 
@@ -76,9 +76,13 @@ class LocalTool(StructuredTool):
 
 class CommandEngine:
     def __init__(
-        self, desktop: Desktop, *, allowed: frozenset[str] | None = None
+        self,
+        desktop: Desktop,
+        *,
+        allowed: frozenset[str] | None = None,
+        notes: Notes | None = None,
     ) -> None:
-        self._registry = desktop_capabilities(desktop)
+        self._registry = desktop_capabilities(desktop, notes)
         self._allowed = frozenset(self._registry) if allowed is None else allowed
         graph = StateGraph(Turn)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
