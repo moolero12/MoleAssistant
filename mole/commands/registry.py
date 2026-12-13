@@ -4,7 +4,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
-from .contracts import Arguments, Desktop, Mute, OpenApp, Reply, Volume
+from .contracts import (
+    Arguments,
+    Desktop,
+    Mute,
+    Notes,
+    NotesError,
+    OpenApp,
+    Reply,
+    Volume,
+)
 
 
 @dataclass(frozen=True)
@@ -38,7 +47,9 @@ HELP = Reply(
 )
 
 
-def desktop_capabilities(desktop: Desktop) -> dict[str, Capability]:
+def desktop_capabilities(
+    desktop: Desktop, notes: Notes | None = None
+) -> dict[str, Capability]:
     def open_app(args: OpenApp) -> Reply:
         desktop.open_app(args.app)
         return APP_REPLIES[args.app]
@@ -59,7 +70,7 @@ def desktop_capabilities(desktop: Desktop) -> dict[str, Capability]:
             return Reply("He silenciado el sonido.", "audio.sound_off")
         return Reply("He activado el sonido.", "audio.sound_on")
 
-    return {
+    registry = {
         "greet": capability(
             "Saluda.",
             Arguments,
@@ -89,3 +100,31 @@ def desktop_capabilities(desktop: Desktop) -> dict[str, Capability]:
             Reply("¿Quieres cerrar el asistente?", "shutdown.confirm", "confirm"),
         ),
     }
+    if notes is not None:
+
+        def summarize_notes(_: Arguments) -> Reply:
+            try:
+                summary = notes.summarize()
+            except NotesError as error:
+                return Reply(str(error), None, "error")
+            label = (
+                "OpenClaw" if summary.ruta == "openclaw" else "Groq directo (respaldo)"
+            )
+            sources = ", ".join(summary.fuentes)
+            return Reply(
+                f"Resumen · {label}\n\n{summary.resumen}\n\nFuentes: {sources}", None
+            )
+
+        # The provider is installed only for sessions that opt in to remote notes.
+        registry["summarize_notes"] = capability(
+            "Resume las notas del proyecto.", Arguments, summarize_notes
+        )
+        registry["help"] = capability(
+            "Explica qué puedes hacer.",
+            Arguments,
+            lambda _: Reply(
+                f"{HELP.text} También puedes decir «resume las notas del proyecto».",
+                None,
+            ),
+        )
+    return registry

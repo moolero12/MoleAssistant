@@ -4,6 +4,7 @@ import wave
 from collections.abc import Callable
 from importlib import import_module
 from io import BytesIO
+from itertools import chain
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -14,6 +15,7 @@ from .voice import MAX_RECORDING_SECONDS, VoiceError
 PCM_FORMAT = "int16"
 PCM_BYTES = 2
 CUE_RATE = 24_000
+WHISPER_RATE = 16_000
 MODEL_REVISIONS = {
     "base": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
     "small": "536b0662742c02347bc0e980a01041f333bce120",
@@ -73,11 +75,17 @@ def check_output(device: int | None) -> None:
 
 
 def record_wav(
-    device: int | None, release: Event, opened: Event | None = None
+    device: int | None,
+    release: Event,
+    opened: Event | None = None,
+    *,
+    seconds: int = MAX_RECORDING_SECONDS,
 ) -> bytes:
+    if not 1 <= seconds <= MAX_RECORDING_SECONDS:
+        raise VoiceError("La captura debe durar entre 1 y 15 segundos.")
     sd = voice_module("sounddevice")
     rate, channels = input_format(device)
-    max_bytes = rate * channels * PCM_BYTES * MAX_RECORDING_SECONDS
+    max_bytes = rate * channels * PCM_BYTES * seconds
     pcm = bytearray()
     if release.is_set():
         return b""
@@ -105,7 +113,7 @@ def record_wav(
         ):
             if opened is not None:
                 opened.set()
-            deadline = monotonic() + MAX_RECORDING_SECONDS
+            deadline = monotonic() + seconds
             while (
                 not full.is_set() and monotonic() < deadline and not release.wait(0.02)
             ):
@@ -178,6 +186,30 @@ def provision_model(name: str, models: Path) -> Path:
     return destination
 
 
+def decode_wav(audio: Path | bytes) -> Any:
+    av = voice_module("av")
+    numpy = voice_module("numpy")
+    source = str(audio) if isinstance(audio, Path) else BytesIO(audio)
+    resampler = av.audio.resampler.AudioResampler(
+        format="s16", layout="mono", rate=WHISPER_RATE
+    )
+    try:
+        with av.open(source, mode="r") as container:
+            if not container.streams.audio:
+                raise VoiceError("El WAV no contiene una pista de audio.")
+            # Flush buffered samples after decoding the final frame.
+            chunks = [
+                output.to_ndarray()
+                for frame in chain(container.decode(audio=0), (None,))
+                for output in resampler.resample(frame)
+            ]
+    except av.FFmpegError as error:
+        raise VoiceError(f"No se ha podido leer el WAV. {error}") from error
+    if not chunks:
+        return numpy.empty(0, dtype=numpy.float32)
+    return numpy.concatenate(chunks, axis=None, dtype=numpy.float32) / 32768.0
+
+
 def recognizer(path: Path) -> Callable[[Path | bytes], str]:
     if not model_ready(path):
         raise VoiceError(
@@ -192,11 +224,14 @@ def recognizer(path: Path) -> Callable[[Path | bytes], str]:
         raise VoiceError(f"No se ha podido cargar el modelo local. {error}") from error
 
     def transcribe(audio: Path | bytes) -> str:
-        source = str(audio) if isinstance(audio, Path) else BytesIO(audio)
         try:
+            # Faster Whisper 1.2.1's file decoder uses an option removed in PyAV 19.
+            samples = decode_wav(audio)
+            if not samples.size:
+                return ""
             # Silero removes non-speech before decoding in Spanish.
             segments, _ = model.transcribe(
-                source, language="es", task="transcribe", vad_filter=True, beam_size=3
+                samples, language="es", task="transcribe", vad_filter=True, beam_size=3
             )
             return " ".join(segment.text.strip() for segment in segments).strip()
         except (OSError, RuntimeError, ValueError) as error:

@@ -1,7 +1,6 @@
 import json
 import wave
 from contextlib import contextmanager
-from importlib import import_module
 from importlib.util import find_spec
 from io import BytesIO
 from pathlib import Path
@@ -121,12 +120,16 @@ def test_recognizer_enables_local_int8_spanish_and_vad(
     model = whisper.WhisperModel.return_value
     model.transcribe.return_value = (iter([SimpleNamespace(text=" Hola. ")]), None)
     monkeypatch.setattr(local_audio, "voice_module", lambda _: whisper)
+    samples = SimpleNamespace(size=16_000)
+    decoder = Mock(return_value=samples)
+    monkeypatch.setattr(local_audio, "decode_wav", decoder)
     assert local_audio.recognizer(tmp_path)(b"audio") == "Hola."
     whisper.WhisperModel.assert_called_once_with(
         str(tmp_path), device="cpu", compute_type="int8", local_files_only=True
     )
     args, kwargs = model.transcribe.call_args
-    assert args[0].getvalue() == b"audio"
+    decoder.assert_called_once_with(b"audio")
+    assert args[0] is samples
     assert kwargs["language"] == "es"
     assert kwargs["vad_filter"] is True
 
@@ -144,13 +147,25 @@ def test_voice_manifest_cannot_select_an_outside_file(tmp_path: Path) -> None:
 @pytest.mark.skipif(
     find_spec("faster_whisper") is None, reason="voice extra is optional"
 )
-def test_optional_decoder_can_read_in_memory_wav() -> None:
-    audio = import_module("faster_whisper.audio")
+@pytest.mark.parametrize("from_file", [False, True])
+def test_optional_decoder_resamples_stereo_wav(tmp_path: Path, from_file: bool) -> None:
     wav = BytesIO()
     with wave.open(wav, "wb") as writer:
-        writer.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
-        writer.writeframes(b"\x00\x00" * 24_000)
-    wav.seek(0)
-    samples = audio.decode_audio(wav, sampling_rate=16_000)
-    assert len(samples) == 16_000
-    assert not samples.any()
+        writer.setparams((2, 2, 44_100, 0, "NONE", "not compressed"))
+        writer.writeframes(b"\x00\x20\x00\x20" * 44_100)
+    source: Path | bytes = wav.getvalue()
+    if from_file:
+        source = tmp_path / "stereo.wav"
+        source.write_bytes(wav.getvalue())
+    samples = local_audio.decode_wav(source)
+    assert samples.shape == (16_000,)
+    assert samples.dtype.name == "float32"
+    assert samples[8000] == pytest.approx(0.25, abs=0.001)
+
+
+@pytest.mark.skipif(
+    find_spec("faster_whisper") is None, reason="voice extra is optional"
+)
+def test_optional_decoder_reports_invalid_wav() -> None:
+    with pytest.raises(VoiceError, match="No se ha podido leer el WAV"):
+        local_audio.decode_wav(b"not a WAV")
