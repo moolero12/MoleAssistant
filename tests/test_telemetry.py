@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 from mole import telemetry
+from mole import vps_observability as api_observability
 from mole.commands.engine import CommandEngine, CommandSession
 from mole.telemetry import (
     Jsonl,
@@ -37,6 +38,7 @@ def test_local_log_uses_stable_session_unique_runs_and_allowlisted_metadata(
     assert first["session_id"] == second["session_id"]
     assert first["run_id"] != second["run_id"]
     assert first["model"] == "base"
+    assert first["trigger"] == "push_to_talk"
     assert first["phases"][0]["capability"] == "open_app"
     assert second["phases"][0]["capability"] is None
     assert first["phases"][0]["elapsed_ms"] >= 0
@@ -105,6 +107,7 @@ def test_missing_remote_credentials_fall_back_locally(
     ("variable", "endpoint"),
     [
         ("LANGFUSE_BASE_URL", "http://example.test"),
+        ("LANGFUSE_BASE_URL", "http://127.0.0.1:13000"),
         ("LANGFUSE_HOST", "http://example.test"),
         ("LANGFUSE_BASE_URL", "https://"),
         ("LANGFUSE_BASE_URL", "https://example.test:invalid"),
@@ -116,6 +119,7 @@ def test_unsafe_remote_endpoints_never_initialize_sdk(
 ) -> None:
     monkeypatch.delenv("LANGFUSE_BASE_URL", raising=False)
     monkeypatch.delenv("LANGFUSE_HOST", raising=False)
+    monkeypatch.delenv("MOLE_LANGFUSE_SSH_TUNNEL", raising=False)
     monkeypatch.setenv(variable, endpoint)
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
@@ -134,18 +138,59 @@ def test_unsafe_remote_endpoints_never_initialize_sdk(
 def test_export_sends_the_same_projection_without_inputs_or_outputs() -> None:
     sdk = SimpleNamespace(propagate_attributes=Mock(return_value=nullcontext()))
     client = Mock()
+    span = client.start_observation.return_value
+    span.id = "0123456789abcdef"
     recorder = Recorder(
-        LangfuseSink(sdk, client), kind="console", model="C:/private/custom-model"
+        langfuse=LangfuseSink(sdk, client),
+        kind="console",
+        model="C:/private/custom-model",
     )
     with recorder.turn(), phase(Phase.INTENT) as mark:
         mark.outcome = Outcome.UNKNOWN
+        traceparent = telemetry.active_traceparent()
     payload = client.start_observation.call_args.kwargs
     assert payload["name"] == "mole.turn"
-    assert payload["trace_context"] == {"trace_id": payload["metadata"]["run_id"]}
-    assert payload["metadata"]["model"] is None
-    assert payload["metadata"]["phases"][0]["status"] == "unknown"
+    metadata = span.update.call_args.kwargs["metadata"]
+    assert payload["trace_context"] == {"trace_id": metadata["run_id"]}
+    assert traceparent == f"00-{metadata['run_id']}-{span.id}-01"
+    assert telemetry.active_traceparent() is None
+    assert metadata["model"] is None
+    assert metadata["phases"][0]["status"] == "unknown"
     assert {"input", "output", "status_message"}.isdisjoint(payload)
-    client.start_observation.return_value.end.assert_called_once_with()
+    span.end.assert_called_once_with()
+
+
+def test_vps_observations_keep_authenticated_trace_context_and_only_numeric_usage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock()
+    monkeypatch.setattr(api_observability, "_client", lambda: client)
+    trace_id = "1" * 32
+    parent_id = "2" * 16
+
+    @api_observability.observe_provider("groq_directo", model="openai/gpt-oss-20b")
+    def summarize() -> str:
+        api_observability.record_usage(
+            {"prompt_tokens": 25, "completion_tokens": "private", "other": 400}
+        )
+        return "private summary"
+
+    with api_observability.observe_request("invalid"):
+        assert summarize() == "private summary"
+    client.start_observation.assert_not_called()
+    with api_observability.observe_request(f"00-{trace_id}-{parent_id}-01"):
+        assert summarize() == "private summary"
+
+    client.start_observation.assert_called_once_with(
+        name="mole.fastapi.notes",
+        trace_context={"trace_id": trace_id, "parent_span_id": parent_id},
+        metadata={"task": "resumir_notas"},
+    )
+    root = client.start_observation.return_value
+    child = root.start_observation.return_value
+    child.update.assert_called_once_with(metadata={"tokens": {"input": 25}})
+    child.end.assert_called_once_with()
+    root.end.assert_called_once_with()
 
 
 def test_voice_and_graph_phases_share_a_turn_without_recording_raw_inputs() -> None:
@@ -199,7 +244,7 @@ def test_optional_sdk_uses_a_sanitized_in_memory_span(
     try:
         with (
             sdk.propagate_attributes(user_id="should-not-export"),
-            Recorder(sink, model="base").turn(),
+            Recorder(langfuse=sink, model="base").turn(wake=True),
             phase(Phase.TRANSCRIPTION),
         ):
             pass
@@ -208,6 +253,7 @@ def test_optional_sdk_uses_a_sanitized_in_memory_span(
         assert span.name == "mole.turn"
         attributes = dict(span.attributes)
         assert any("transcription" in str(value) for value in attributes.values())
+        assert any("wake" in str(value) for value in attributes.values())
         assert not any(key.endswith((".input", ".output")) for key in attributes)
         assert "should-not-export" not in json.dumps(attributes)
         assert attributes["langfuse.environment"] == "desktop"

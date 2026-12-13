@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import Field, ValidationError
 
+from ..telemetry import active_traceparent
 from ..voice import VoiceError
 from .contracts import NotesError, NotesSummary
 
@@ -53,6 +54,8 @@ class FastApiNotes:
             },
             method="POST",
         )
+        if traceparent := active_traceparent():
+            request.add_header("Traceparent", traceparent)
         try:
             with self._http.open(request, timeout=70) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)

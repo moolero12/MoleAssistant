@@ -65,7 +65,11 @@ def show_ptt(
 
     def run(automatic: WakeMode | None) -> None:
         try:
-            with recorder.turn() if recorder is not None else nullcontext():
+            with (
+                recorder.turn(wake=automatic is not None)
+                if recorder is not None
+                else nullcontext()
+            ):
                 capture = record if automatic is None else automatic.record
                 if (
                     automatic is not None

@@ -1,5 +1,7 @@
 """Opt-in timing with a deliberately closed, text-free event schema."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import logging
@@ -19,6 +21,7 @@ from uuid import uuid4
 
 LOGGER = logging.getLogger(__name__)
 DEFAULT_LOG = Path(__file__).resolve().parents[1] / ".mole" / "metrics.jsonl"
+SSH_LANGFUSE_URL = "http://127.0.0.1:13000"
 RunKind = Literal["voice", "console"]
 CAPABILITIES = frozenset(
     {
@@ -70,6 +73,7 @@ class TraceRecord(TypedDict):
     session_id: str
     run_id: str
     kind: RunKind
+    trigger: Literal["push_to_talk", "wake", "console"]
     backend: str
     model: str | None
     status: str
@@ -85,9 +89,11 @@ class Mark:
 
 @dataclass
 class Run:
+    run_id: str = field(default_factory=lambda: uuid4().hex)
     started: int = field(default_factory=perf_counter_ns)
     phases: list[PhaseRecord] = field(default_factory=list)
     outcome: Outcome = Outcome.OK
+    traceparent: str | None = None
 
 
 _CURRENT: ContextVar[Run | None] = ContextVar("mole_metrics", default=None)
@@ -128,6 +134,11 @@ def finish_as(outcome: Outcome) -> None:
         current.outcome = outcome
 
 
+def active_traceparent() -> str | None:
+    current = _CURRENT.get()
+    return current.traceparent if current is not None else None
+
+
 class Recorder:
     """Share a session ID and isolate sink failures from application logic."""
 
@@ -136,6 +147,7 @@ class Recorder:
         *sinks: Callable[[TraceRecord], None],
         kind: RunKind = "voice",
         model: str | None = None,
+        langfuse: LangfuseSink | None = None,
     ) -> None:
         self._sinks = sinks
         self._failed: set[int] = set()
@@ -143,10 +155,17 @@ class Recorder:
         self._kind: RunKind = "voice" if kind == "voice" else "console"
         self._model = model if model in {"base", "small"} else None
         self._lock = Lock()
+        self._langfuse = langfuse
 
     @contextmanager
-    def turn(self) -> Iterator[None]:
+    def turn(self, *, wake: bool = False) -> Iterator[None]:
         run = Run()
+        observation = None
+        if self._langfuse is not None:
+            observation = self._langfuse.begin(run.run_id, self._session_id)
+            if observation is not None:
+                # FastAPI continues only an explicitly exported turn.
+                run.traceparent = f"00-{run.run_id}-{observation.id}-01"
         token = _CURRENT.set(run)
         try:
             yield
@@ -158,19 +177,23 @@ class Recorder:
             raise
         finally:
             _CURRENT.reset(token)
-            self._publish(
-                TraceRecord(
-                    schema_version=1,
-                    session_id=self._session_id,
-                    run_id=uuid4().hex,
-                    kind=self._kind,
-                    backend="faster-whisper" if self._model else "deterministic",
-                    model=self._model,
-                    status=run.outcome.value,
-                    elapsed_ms=_milliseconds(run.started, perf_counter_ns()),
-                    phases=run.phases,
-                )
+            record = TraceRecord(
+                schema_version=1,
+                session_id=self._session_id,
+                run_id=run.run_id,
+                kind=self._kind,
+                trigger="console"
+                if self._kind == "console"
+                else ("wake" if wake else "push_to_talk"),
+                backend="faster-whisper" if self._model else "deterministic",
+                model=self._model,
+                status=run.outcome.value,
+                elapsed_ms=_milliseconds(run.started, perf_counter_ns()),
+                phases=run.phases,
             )
+            self._publish(record)
+            if self._langfuse is not None and observation is not None:
+                self._langfuse.finish(observation, record)
 
     def _publish(self, record: TraceRecord) -> None:
         with self._lock:
@@ -204,21 +227,30 @@ class LangfuseSink:
         self._sdk = sdk
         self._client = client
 
-    def __call__(self, record: TraceRecord) -> None:
-        # An ambient trace can carry user metadata. Isolate the exported span.
-        Context().run(self._send, record)
+    def begin(self, run_id: str, session_id: str) -> Any:
+        def start() -> Any:
+            with self._sdk.propagate_attributes(session_id=session_id):
+                return self._client.start_observation(
+                    name="mole.turn", as_type="span", trace_context={"trace_id": run_id}
+                )
 
-    def _send(self, record: TraceRecord) -> None:
-        with self._sdk.propagate_attributes(session_id=record["session_id"]):
-            # Report measured phase latencies as metadata, since export happens after the turn.
-            span = self._client.start_observation(
-                name="mole.turn",
-                as_type="span",
-                trace_context={"trace_id": record["run_id"]},
-                metadata=record,
-                level="ERROR" if record["status"] == Outcome.ERROR else "DEFAULT",
-            )
-            span.end()
+        try:
+            return Context().run(start)
+        except Exception:  # noqa: BLE001
+            LOGGER.warning("No se pudo iniciar la traza de Langfuse.")
+            return None
+
+    def finish(self, span: Any, record: TraceRecord) -> None:
+        try:
+            try:
+                span.update(
+                    metadata=record,
+                    level="ERROR" if record["status"] == Outcome.ERROR else "DEFAULT",
+                )
+            finally:
+                span.end()
+        except Exception:  # noqa: BLE001
+            LOGGER.warning("No se pudo cerrar la traza de Langfuse.")
 
     def flush(self) -> None:
         try:
@@ -242,8 +274,12 @@ def langfuse_sink() -> LangfuseSink | None:
     )
     try:
         endpoint = urlsplit(base_url)
+        ssh_tunnel = (
+            base_url == SSH_LANGFUSE_URL
+            and os.getenv("MOLE_LANGFUSE_SSH_TUNNEL") == "1"
+        )
         if (
-            endpoint.scheme != "https"
+            (endpoint.scheme != "https" and not ssh_tunnel)
             or not endpoint.hostname
             or endpoint.port == 0
             or endpoint.username is not None
@@ -292,7 +328,7 @@ def configure(
     external = langfuse_sink() if remote else None
     if external is None:
         return Recorder(local, kind=kind, model=model), None
-    return Recorder(local, external, kind=kind, model=model), external.flush
+    return Recorder(local, kind=kind, model=model, langfuse=external), external.flush
 
 
 def metrics_arguments(parser: argparse.ArgumentParser) -> None:
