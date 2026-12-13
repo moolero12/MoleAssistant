@@ -101,6 +101,36 @@ def test_missing_remote_credentials_fall_back_locally(
     assert file.is_file()
 
 
+@pytest.mark.parametrize(
+    ("variable", "endpoint"),
+    [
+        ("LANGFUSE_BASE_URL", "http://example.test"),
+        ("LANGFUSE_HOST", "http://example.test"),
+        ("LANGFUSE_BASE_URL", "https://"),
+        ("LANGFUSE_BASE_URL", "https://example.test:invalid"),
+        ("LANGFUSE_BASE_URL", "https://user@example.test"),
+    ],
+)
+def test_unsafe_remote_endpoints_never_initialize_sdk(
+    variable: str, endpoint: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LANGFUSE_BASE_URL", raising=False)
+    monkeypatch.delenv("LANGFUSE_HOST", raising=False)
+    monkeypatch.setenv(variable, endpoint)
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    loader = Mock()
+    monkeypatch.setattr(telemetry, "import_module", loader)
+    file = tmp_path / "metrics.jsonl"
+    recorder, flush = telemetry.configure(file, True, kind="console")
+    assert recorder is not None
+    assert flush is None
+    with recorder.turn():
+        pass
+    loader.assert_not_called()
+    assert file.is_file()
+
+
 def test_export_sends_the_same_projection_without_inputs_or_outputs() -> None:
     sdk = SimpleNamespace(propagate_attributes=Mock(return_value=nullcontext()))
     client = Mock()
@@ -145,20 +175,27 @@ def test_voice_and_graph_phases_share_a_turn_without_recording_raw_inputs() -> N
 
 
 @pytest.mark.skipif(find_spec("langfuse") is None, reason="telemetry extra is optional")
-def test_optional_sdk_uses_a_sanitized_in_memory_span() -> None:
+def test_optional_sdk_uses_a_sanitized_in_memory_span(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "https://example.test")
+    monkeypatch.setenv("LANGFUSE_RELEASE", "private-release")
+    monkeypatch.setenv("LANGFUSE_TRACING_ENVIRONMENT", "private-environment")
     sdk = import_module("langfuse")
-    trace = import_module("opentelemetry.sdk.trace")
     exporter = import_module(
         "opentelemetry.sdk.trace.export.in_memory_span_exporter"
     ).InMemorySpanExporter()
     # Inject an exporter that can never dial a remote service.
-    client = sdk.Langfuse(
-        public_key="pk-lf-test",
-        secret_key="sk-lf-test",
-        tracer_provider=trace.TracerProvider(),
-        span_exporter=exporter,
+    constructor = sdk.Langfuse
+    factory = Mock(
+        side_effect=lambda **kwargs: constructor(**kwargs, span_exporter=exporter)
     )
-    sink = LangfuseSink(sdk, client)
+    monkeypatch.setattr(sdk, "Langfuse", factory)
+    sink = telemetry.langfuse_sink()
+    assert sink is not None
+    assert factory.call_args.kwargs["base_url"] == "https://example.test"
     try:
         with (
             sdk.propagate_attributes(user_id="should-not-export"),
@@ -173,5 +210,7 @@ def test_optional_sdk_uses_a_sanitized_in_memory_span() -> None:
         assert any("transcription" in str(value) for value in attributes.values())
         assert not any(key.endswith((".input", ".output")) for key in attributes)
         assert "should-not-export" not in json.dumps(attributes)
+        assert attributes["langfuse.environment"] == "desktop"
+        assert attributes["langfuse.release"] == "mole-local"
     finally:
-        client.shutdown()
+        sink._client.shutdown()
