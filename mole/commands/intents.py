@@ -51,6 +51,15 @@ PHRASES = {
         "sal del asistente",
         "apaga mole",
     ): Intent("shutdown"),
+    (
+        "resume las notas",
+        "resume las notas del proyecto",
+        "puedes resumir las notas del proyecto",
+        "hazme un resumen de las notas",
+        "hazme un resumen de las notas del proyecto",
+        "dame un resumen de las notas del proyecto",
+        "revisa las notas del proyecto y dime que hemos decidido que queda pendiente y que deberiamos hacer primero",
+    ): Intent("summarize_notes"),
 }
 ALIASES = {alias: intent for aliases, intent in PHRASES.items() for alias in aliases}
 CONFIRM = frozenset({"si", "confirmo", "adelante", "si cierra"})

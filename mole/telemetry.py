@@ -21,7 +21,16 @@ LOGGER = logging.getLogger(__name__)
 DEFAULT_LOG = Path(__file__).resolve().parents[1] / ".mole" / "metrics.jsonl"
 RunKind = Literal["voice", "console"]
 CAPABILITIES = frozenset(
-    {"greet", "help", "open_app", "change_volume", "set_mute", "standby", "shutdown"}
+    {
+        "greet",
+        "help",
+        "open_app",
+        "change_volume",
+        "set_mute",
+        "standby",
+        "shutdown",
+        "summarize_notes",
+    }
 )
 
 
