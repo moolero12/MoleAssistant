@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "langchain-core>=1.2,<2",
     "langgraph>=1.0,<2",
-    "langsmith>=0.5,<1",
+    "langsmith>=0.16.11,<1",
     "pydantic>=2.12,<3",
     "pycaw>=20251023; sys_platform == 'win32'",
 ]
@@ -40,6 +40,8 @@ dev = [
 
 [tool.uv]
 package = false
+# This is the first LangGraph SDK release that replaces orjson with meteorjson.
+constraint-dependencies = ["langgraph-sdk>=0.4.16"]
 
 [tool.ruff]
 target-version = "py312"

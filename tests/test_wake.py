@@ -1,5 +1,6 @@
 import json
 import wave
+from collections.abc import Callable
 from contextlib import contextmanager
 from importlib import import_module
 from importlib.util import find_spec
@@ -11,6 +12,9 @@ from unittest.mock import Mock
 import pytest
 
 from mole import wake, wake_eval
+from mole.__main__ import main
+from mole.commands.contracts import NotesSummary
+from mole.commands.notes import FastApiNotes
 from mole.voice import VoiceError
 
 
@@ -153,3 +157,56 @@ def test_optional_vosk_native_library_loads_without_model_or_device() -> None:
     sdk = import_module("vosk")
     assert callable(sdk.KaldiRecognizer)
     assert callable(sdk.Model)
+
+
+def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mole import local_audio
+    from mole.voice import voice_turn
+
+    ptt = pytest.importorskip("mole.ptt")
+    notes = Mock()
+    notes.summarize.side_effect = [
+        NotesSummary(
+            ruta="openclaw", resumen="Respuesta principal", fuentes=["decisiones.md"]
+        ),
+        NotesSummary(
+            ruta="groq_directo",
+            resumen="Respuesta de respaldo",
+            fuentes=["pendientes.md"],
+        ),
+    ]
+    monkeypatch.setattr(FastApiNotes, "from_environment", lambda: notes)
+    monkeypatch.setattr(local_audio, "input_format", lambda _: (16000, 1))
+    monkeypatch.setattr(
+        local_audio,
+        "recognizer",
+        lambda _: lambda _wav: "Resume las notas del proyecto",
+    )
+    capture = Mock(return_value=b"wav")
+    monkeypatch.setattr(local_audio, "record_wav", capture)
+    listener = Mock(return_value=True)
+    monkeypatch.setattr(wake, "wake_listener", lambda *_: listener)
+
+    def show(record, transcribe, cue, *, respond, recorder, wake):
+        assert wake.listen(Event(), Event())
+
+        def capture_turn(source: Callable[[Event, Event], bytes]) -> str | None:
+            return voice_turn(
+                lambda release: source(release, Event()), transcribe, Event(), Event()
+            )
+
+        replies = []
+        for source in (record, wake.record):
+            transcript = capture_turn(source)
+            assert transcript
+            replies.append(respond(transcript).text)
+        assert "OpenClaw" in replies[0] and "decisiones.md" in replies[0]
+        assert "Groq directo" in replies[1] and "pendientes.md" in replies[1]
+
+    monkeypatch.setattr(ptt, "show_ptt", show)
+    assert main(["talk", "--commands", "--remote-notes", "--wake"]) == 0
+    assert notes.summarize.call_count == 2
+    assert capture.call_args_list[0].kwargs == {}
+    assert capture.call_args_list[1].kwargs == {"seconds": wake.WAKE_CAPTURE_SECONDS}

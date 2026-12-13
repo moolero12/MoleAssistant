@@ -45,6 +45,11 @@ def parser() -> argparse.ArgumentParser:
         help="Ejecuta comandos locales tras transcribir.",
     )
     talk.add_argument(
+        "--remote-notes",
+        action="store_true",
+        help="Habilita el resumen de notas a través del VPS.",
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -142,13 +147,21 @@ def main(argv: list[str] | None = None) -> int:
                 if cue is not None:
                     local_audio.check_output(args.output_device)
                 respond = None
-                if args.commands:
+                if args.commands or args.remote_notes:
                     from .commands.engine import CommandEngine, CommandSession
+                    from .commands.notes import FastApiNotes
                     from .commands.voice_bridge import voice_responder
                     from .commands.windows import WindowsDesktop
 
                     respond = voice_responder(
-                        CommandSession(CommandEngine(WindowsDesktop())),
+                        CommandSession(
+                            CommandEngine(
+                                WindowsDesktop(),
+                                notes=FastApiNotes.from_environment()
+                                if args.remote_notes
+                                else None,
+                            )
+                        ),
                         args.audio_dir,
                         args.output_device,
                     )

@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
+from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from .telemetry import Outcome, Phase, Recorder, finish_as, phase
@@ -30,10 +31,9 @@ def show_ptt(
 ) -> None:
     root = tk.Tk()
     root.title("M.O.L.E. · Voz")
-    root.minsize(420, 190)
+    root.minsize(460, 270)
     root.configure(padx=22, pady=18)
     status = tk.StringVar(value="Micrófono cerrado")
-    result = tk.StringVar(value="")
     tk.Label(
         root,
         text=f"Mantén pulsado el botón o Espacio. Límite de {MAX_RECORDING_SECONDS} s.",
@@ -41,12 +41,18 @@ def show_ptt(
     button = tk.Button(root, text="Mantén pulsado para hablar", takefocus=True)
     button.pack(fill="x", pady=12)
     tk.Label(root, textvariable=status, anchor="w").pack(fill="x")
-    tk.Label(
-        root, textvariable=result, wraplength=480, justify="left", anchor="w"
-    ).pack(fill="x")
+    # Keep long remote summaries readable without growing the window indefinitely.
+    result = ScrolledText(root, width=64, height=10, wrap="word", state="disabled")
+    result.pack(fill="both", expand=True, pady=(8, 0))
     wake_label = tk.StringVar(value="Activar «Oye, Mole»")
 
-    release, cancel, opened = Event(), Event(), Event()
+    def show_result(text: str) -> None:
+        result.configure(state="normal")
+        result.delete("1.0", "end")
+        result.insert("1.0", text)
+        result.configure(state="disabled")
+
+    release, cancel, opened, processing = Event(), Event(), Event(), Event()
     results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
     busy = False
     closing = False
@@ -72,9 +78,15 @@ def show_ptt(
                         except VoiceError:
                             # The visual prompt stays available when the output device fails.
                             prompt.outcome = Outcome.ERROR
-                text = voice_turn(
-                    lambda stop: capture(stop, opened), transcribe, release, cancel, cue
-                )
+
+                def capture_command(stop: Event) -> bytes:
+                    try:
+                        return capture(stop, opened)
+                    finally:
+                        # The mic is closed while transcription or a VPS request runs.
+                        processing.set()
+
+                text = voice_turn(capture_command, transcribe, release, cancel, cue)
                 # Commands only run for a completed capture and after the mic is closed.
                 if cancel.is_set():
                     finish_as(Outcome.CANCELLED)
@@ -91,8 +103,11 @@ def show_ptt(
         try:
             outcome = results.get_nowait()
         except Empty:
-            if opened.is_set() and not release.is_set() and not closing:
-                status.set("Escuchando…")
+            if not closing and not cancel.is_set():
+                if processing.is_set():
+                    status.set("Micrófono cerrado · Procesando petición…")
+                elif opened.is_set() and not release.is_set():
+                    status.set("Escuchando…")
             root.after(30, poll)
             return
         busy = False
@@ -101,17 +116,17 @@ def show_ptt(
         else:
             status.set("Micrófono cerrado")
             if isinstance(outcome, VoiceError):
-                result.set(str(outcome))
+                show_result(str(outcome))
             elif isinstance(outcome, Exception):
-                result.set(f"Fallo del motor de voz ({type(outcome).__name__}).")
+                show_result(f"Fallo del motor de voz ({type(outcome).__name__}).")
             elif outcome is None:
-                result.set("Captura cancelada.")
+                show_result("Captura cancelada.")
             elif isinstance(outcome, SpokenReply):
-                result.set(outcome.text)
+                show_result(outcome.text)
                 if outcome.close:
                     close()
             else:
-                result.set(outcome or "No he detectado voz.")
+                show_result(outcome or "No he detectado voz.")
             wait_for_wake()
 
     def begin(automatic: WakeMode | None = None) -> None:
@@ -121,10 +136,11 @@ def show_ptt(
         release = Event()
         cancel.clear()
         opened.clear()
+        processing.clear()
         status.set(
             "Activación detectada…" if automatic_capture else "Abriendo el micrófono…"
         )
-        result.set("")
+        show_result("")
         Thread(target=run, args=(automatic,), name="mole-voice").start()
         if not automatic_capture:
             root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
@@ -176,7 +192,7 @@ def show_ptt(
         elif not stop.is_set() and isinstance(detected, Exception):
             disarm()
             status.set("Micrófono cerrado")
-            result.set(
+            show_result(
                 str(detected)
                 if isinstance(detected, VoiceError)
                 else "Falló la activación por voz."
@@ -271,6 +287,8 @@ def show_ptt(
     root.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<KeyPress-space>", lambda _: press("space"))
     button.bind("<KeyRelease-space>", lambda _: stop("space"))
+    result.bind("<KeyPress-space>", lambda _: press("space"))
+    result.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<ButtonPress-1>", lambda _: press("mouse"))
     button.bind("<ButtonRelease-1>", lambda _: stop("mouse"))
     root.bind("<FocusOut>", focus_changed)

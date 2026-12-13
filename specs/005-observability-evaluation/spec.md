@@ -22,3 +22,16 @@ continues if a sink is unavailable.
 The initial text dataset must reach 95% intent and outcome accuracy and zero
 unintended actions. Report observed p50 and p95 without setting an unmeasured
 latency threshold.
+
+## Acceptance criteria
+
+- Given default settings, completing a command creates no metrics file and
+  initializes no remote exporter. When local metrics are enabled, a completed
+  turn produces one record without audio, input text or command arguments.
+- Given missing credentials, a non-HTTPS endpoint, or an exporter failure,
+  the turn still returns its response and the configured local sink remains
+  available. Given conflicting environment labels, the exported trace uses
+  only the application's fixed release and environment labels.
+- Given labelled text or WAV cases, an unexpected effect, outcome, or
+  acoustic intent mismatch is reflected in the report and returns a failing
+  process status.

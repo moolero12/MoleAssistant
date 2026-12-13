@@ -22,3 +22,7 @@
   priority, rearming after reply playback, and disarming on focus loss.
 - Live acoustic validation with the owner's voice and representative rooms
   remains pending. The dependency audit found no known vulnerabilities.
+- After integrating the VPS notes feature, a Tk smoke test with simulated audio
+  and responses exercised automatic and manual capture in the same window,
+  showing OpenClaw and direct Groq results with their sources. The client
+  kept wake listening suspended while the summary request was in progress.
