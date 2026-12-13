@@ -1,5 +1,6 @@
 param(
-    [switch]$Check
+    [switch]$Check,
+    [switch]$Wake
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,9 +34,15 @@ try {
     # Pass only the application token to the child. Keep it out of disk and stdout.
     $env:MOLE_API_TOKEN = $token
     if ($Check) {
-        & uv run --locked python -m mole.commands --remote-notes 'Resume las notas del proyecto'
+        & uv run --locked python -X utf8 -m mole.commands --remote-notes 'Resume las notas del proyecto'
     } else {
-        & uv run --locked --extra voice python -m mole talk --commands --remote-notes
+        $extras = @('--extra', 'voice')
+        $talkOptions = @('--commands', '--remote-notes')
+        if ($Wake) {
+            $extras += '--extra', 'wake'
+            $talkOptions += '--wake'
+        }
+        & uv run --locked @extras python -X utf8 -m mole talk @talkOptions
     }
     $exitCode = $LASTEXITCODE
 } finally {

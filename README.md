@@ -31,7 +31,7 @@ uv sync --locked
 uv run --locked ruff check mole scripts tests voice-downloader
 uv run --locked ruff format --check mole scripts tests voice-downloader
 uv run --locked mypy
-uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
+uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=mole.wake --cov=mole.wake_eval --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
 ```
 
 GitHub Actions runs quality checks on Windows and Linux, audits the locked
@@ -115,8 +115,14 @@ continue to run on Windows.
 
 ```powershell
 .\scripts\talk-vps.ps1
+.\scripts\talk-vps.ps1 -Wake
 .\scripts\talk-vps.ps1 -Check
 ```
+
+`-Wake` adds optional activation to the same window. Prepare the model as
+described below, click **Activar «Oye, Mole»**, say «Oye, Mole» on its own and
+wait for the capture cue or listening indicator before asking for the summary.
+Push-to-talk remains available in that window.
 
 `-Check` runs the same command using text input for diagnosis. The launcher
 forwards port 18890 over SSH, reads the FastAPI token for the client process
@@ -168,6 +174,46 @@ uv run --locked --extra voice python -m mole.evaluate --wav-manifest .mole/audio
 
 The [evaluation specification](specs/005-observability-evaluation/spec.md)
 defines the dataset, coverage limits and recorded baselines.
+
+## Optional «Oye, Mole» activation
+
+Install the wake extra and explicitly fetch the pinned
+[Vosk Spanish model](https://alphacephei.com/vosk/models). Its Apache-2.0
+weights are kept in the ignored `models/wake/` directory.
+
+```powershell
+uv sync --locked --extra voice --extra wake
+uv run --locked --extra voice --extra wake python -m mole wake fetch
+uv run --locked --extra voice --extra wake python -m mole talk --commands --wake
+```
+
+In the focused window, click **Activar «Oye, Mole»**. Say the phrase on its
+own, wait for the capture cue or the listening indicator, and speak the
+command within five seconds. The detector waits again after the reply.
+Click **Desactivar «Oye, Mole»** or leave the window to stop wake listening.
+You can still hold Space or the talk button. A mono input between 16 and
+96 kHz is required for activation.
+
+The detector waits locally for the complete phrase and discards audio it
+hears while armed. To measure it with your own samples, use WAV PCM mono
+16-bit files beside a local JSON manifest with positive and negative cases.
+
+```json
+{
+  "version": 1,
+  "cases": [
+    {"id": "wake", "wav": "oye-mole.wav", "wake": true},
+    {"id": "near-match", "wav": "hola-mole.wav", "wake": false}
+  ]
+}
+```
+
+```powershell
+uv run --locked --extra wake python -m mole wake evaluate .mole/wake-eval/manifest.json
+```
+
+The [wake phrase specification](specs/006-wake-word/spec.md) describes the
+limits of foreground activation.
 
 The project's code is licensed under [Apache-2.0](LICENSE). The upstream
 Spec Kit scaffolding retains its [MIT license](.specify/LICENSE). Keep generated
