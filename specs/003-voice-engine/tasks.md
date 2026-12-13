@@ -20,3 +20,11 @@
   runs took 1.4–1.7 seconds for base and 2.6–2.9 seconds for small on this PC.
   The fixtures use one synthetic voice and are not an accuracy benchmark.
 - The lockfile audit found no known vulnerabilities.
+
+## PyAV 19 compatibility
+
+- The Windows adapter converts WAV files and in-memory captures to 16 kHz
+  mono float32 before passing samples to Faster Whisper 1.2.1.
+- With PyAV 19.0.2, both local models transcribed the same Spanish clip from
+  disk and memory and returned an empty transcript for silence. Automated
+  tests cover 44.1 kHz stereo resampling and invalid WAV input.
