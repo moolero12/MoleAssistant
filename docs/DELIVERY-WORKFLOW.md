@@ -105,4 +105,9 @@ review status or dependency labels.
 GitHub reads the workflow from the default branch, which is `staging` in
 M.O.L.E. After the workflow is merged there, new PR events can trigger it.
 On open, reopen, edits, new commits or when a draft becomes ready, the job
-uses the trusted `staging` base commit and the repository token.
+uses the trusted `staging` commit and the repository token with pull request
+write permission.
+
+To repair a missed label on an open PR, run **PR type label** from Actions
+on `staging` and enter the PR number. The job looks up that PR and applies
+the same rules as automatic labeling.
