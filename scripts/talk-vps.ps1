@@ -41,6 +41,27 @@ function Open-SshForward([int]$Port) {
     }
 }
 
+function Open-LangfuseReverseForward {
+    # FastAPI reaches the PC instance through a loopback-only port on the VPS.
+    $tunnelArguments = $options + @('-o', 'ExitOnForwardFailure=yes', '-N', '-R',
+        '127.0.0.1:13001:127.0.0.1:13000', 'vps-codex')
+    $tunnel = Start-Process -FilePath $ssh -ArgumentList $tunnelArguments -WindowStyle Hidden -PassThru
+    try {
+        for ($attempt = 0; $attempt -lt 4; $attempt++) {
+            if ($tunnel.HasExited) { break }
+            & $ssh @options vps-codex 'curl -fsS --noproxy 127.0.0.1 --max-time 2 http://127.0.0.1:13001/api/public/health >/dev/null 2>&1'
+            if ($LASTEXITCODE -eq 0 -and -not $tunnel.HasExited) { return $tunnel }
+            Start-Sleep -Milliseconds 250
+        }
+        throw 'El VPS no pudo llegar a Langfuse en el PC.'
+    } catch {
+        if (-not $tunnel.HasExited) {
+            Stop-Process -InputObject $tunnel -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+}
+
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     try {
@@ -61,11 +82,26 @@ try {
 
     if ($Observe -and -not $NoObserve) {
         try {
-            # A separate forward keeps notes available if the telemetry port fails.
-            if ($null -eq $apiTunnel) { throw 'No hay conexión SSH disponible.' }
-            $langfuseTunnel = Open-SshForward 13000
-            $keys = & $ssh @options vps-codex 'grep "^LANGFUSE_INIT_PROJECT_.*_KEY=" /opt/mole-langfuse/.env | cut -d= -f2-'
-            if ($LASTEXITCODE -ne 0 -or $keys.Count -ne 2 -or $keys[0] -cnotmatch '^pk-lf-[0-9a-f]+$' -or
+            $localConfig = '.mole/langfuse-local/.env'
+            if (Test-Path -LiteralPath $localConfig -PathType Leaf) {
+                $null = Invoke-RestMethod -Uri 'http://127.0.0.1:13000/api/public/health' -TimeoutSec 3
+                $local = Get-Content -LiteralPath $localConfig -Raw -Encoding utf8 | ConvertFrom-StringData
+                $keys = @($local.LANGFUSE_INIT_PROJECT_PUBLIC_KEY, $local.LANGFUSE_INIT_PROJECT_SECRET_KEY)
+                if ($null -ne $apiTunnel) {
+                    try {
+                        $langfuseTunnel = Open-LangfuseReverseForward
+                    } catch {
+                        Write-Warning 'Langfuse recibirá las trazas del PC. El VPS no pudo conectar con él.'
+                    }
+                }
+            } else {
+                # A separate forward keeps notes available if the remote telemetry port fails.
+                if ($null -eq $apiTunnel) { throw 'No hay conexión SSH disponible.' }
+                $langfuseTunnel = Open-SshForward 13000
+                $keys = & $ssh @options vps-codex 'grep "^LANGFUSE_INIT_PROJECT_.*_KEY=" /opt/mole-langfuse/.env | cut -d= -f2-'
+                if ($LASTEXITCODE -ne 0) { throw 'No se pudieron leer las credenciales de Langfuse.' }
+            }
+            if ($keys.Count -ne 2 -or $keys[0] -cnotmatch '^pk-lf-[0-9a-f]+$' -or
                 $keys[1] -cnotmatch '^sk-lf-[0-9a-f]+$') {
                 throw 'No se pudieron leer las credenciales del proyecto de Langfuse.'
             }

@@ -147,10 +147,11 @@ request can use the remote provider budget. See the [VPS notes specification](sp
 
 ### Langfuse tracing
 
-The VPS launcher sends sanitized turn and provider timings to the self-hosted
-M.O.L.E. project by default. This includes push-to-talk, wake activation, and
-diagnostic sessions. Sign in to the [Langfuse dashboard](https://langfuse.dmolero.dev)
-and select **Traces** in the project.
+The launcher sends sanitized turn and provider timings to the configured
+Langfuse project by default. On the workstation with the local instance,
+sign in at `http://127.0.0.1:13000` and select **Traces**. See the
+[local deployment notes](specs/013-local-langfuse/spec.md) for startup,
+the private VPS connection, and recovery.
 
 ```powershell
 .\scripts\talk-vps.ps1 -Check
@@ -162,12 +163,9 @@ commands still work. If the launcher cannot configure Langfuse, it warns
 and saves metrics locally while keeping the FastAPI connection. Direct
 Python entry points still use `--langfuse` to enable export.
 
-The launcher's private SSH forward also serves the dashboard at
-`http://127.0.0.1:13000`. To open it there without the launcher, run:
-
-```powershell
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:13000 vps-codex
-```
+When a local project is configured, the launcher opens a private SSH reverse
+forward so FastAPI can publish to the same project during a Windows session.
+An unavailable export leaves local metrics available.
 
 The desktop observation lists durations and results by phase. FastAPI and each
 provider attempt appear under the same trace ID, with token counts when

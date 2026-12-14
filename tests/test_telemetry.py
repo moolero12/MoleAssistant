@@ -24,6 +24,36 @@ from mole.telemetry import (
 from mole.voice import voice_turn
 
 
+def test_vps_exporter_uses_private_reverse_forward(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path))
+    credential = tmp_path / "langfuse-env"
+    keys = "LANGFUSE_PUBLIC_KEY=test\nLANGFUSE_SECRET_KEY=test\n"
+    credential.write_text(
+        keys + "LANGFUSE_BASE_URL=http://127.0.0.1:13001\n", encoding="utf-8"
+    )
+    imports = Mock()
+    monkeypatch.setattr(api_observability, "import_module", imports)
+    api_observability._client.cache_clear()
+    try:
+        assert api_observability._client() is not None
+        imports.return_value.Langfuse.assert_called_once()
+        assert (
+            imports.return_value.Langfuse.call_args.kwargs["base_url"]
+            == "http://127.0.0.1:13001"
+        )
+        api_observability._client.cache_clear()
+        imports.reset_mock()
+        credential.write_text(
+            keys + "LANGFUSE_BASE_URL=https://example.test\n", encoding="utf-8"
+        )
+        assert api_observability._client() is None
+        imports.assert_not_called()
+    finally:
+        api_observability._client.cache_clear()
+
+
 def test_local_log_uses_stable_session_unique_runs_and_allowlisted_metadata(
     tmp_path: Path,
 ) -> None:

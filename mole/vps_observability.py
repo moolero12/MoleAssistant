@@ -26,13 +26,17 @@ def _client() -> Any:
         keys = dict(
             line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines()
         )
+        # Keep project credentials on the VPS listener or the private reverse tunnel.
+        endpoint = keys.get("LANGFUSE_BASE_URL", "http://127.0.0.1:13000")
+        if endpoint not in {"http://127.0.0.1:13000", "http://127.0.0.1:13001"}:
+            raise ValueError("Invalid observability endpoint")
         sdk = import_module("langfuse")
         trace = import_module("opentelemetry.sdk.trace")
         resources = import_module("opentelemetry.sdk.resources")
         return sdk.Langfuse(
             public_key=keys["LANGFUSE_PUBLIC_KEY"],
             secret_key=keys["LANGFUSE_SECRET_KEY"],
-            base_url="http://127.0.0.1:13000",
+            base_url=endpoint,
             environment="desktop",
             release="mole-vps",
             timeout=2,
