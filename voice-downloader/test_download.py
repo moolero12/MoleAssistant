@@ -66,6 +66,26 @@ class DownloaderTests(unittest.TestCase):
         )
         self.api = FakeElevenLabs()
 
+    def test_existing_chatterbox_bank_is_protected(self):
+        self.output.mkdir()
+        manifest = self.output / "manifest.json"
+        payload = json.dumps(
+            {
+                "schema_version": 1,
+                "language": download.LANGUAGE,
+                "clips": {},
+                "voice": {"provider": "Chatterbox"},
+            }
+        )
+        manifest.write_text(payload, encoding="utf-8")
+
+        result, diagnostics = self.run_cli("--validate")
+
+        self.assertNotEqual(result, 0)
+        self.assertIn("--output", diagnostics)
+        self.assertFalse(self.api_created)
+        self.assertEqual(manifest.read_text(encoding="utf-8"), payload)
+
     def run_cli(self, *args, answers=(), credentials=True, catalog=None):
         env = (
             {"ELEVENLABS_API_KEY": "test-key", "ELEVENLABS_VOICE_ID": VOICE}

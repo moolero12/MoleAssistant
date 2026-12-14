@@ -1,4 +1,4 @@
-"""Resolve the existing ElevenLabs bank without calling its provider."""
+"""Resolve local sound cues and speech clips from the installed audio bank."""
 
 import json
 import re
