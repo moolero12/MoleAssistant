@@ -1,9 +1,27 @@
 # M.O.L.E.
 
 M.O.L.E. (Modular Orchestrator for Logic and Execution) is a personal voice
-assistant for Windows. The first release is designed to listen on demand,
-recognize Spanish commands locally, run an authorized action, and play a
-prerecorded Spanish response.
+assistant for Windows. It recognizes Spanish commands locally after the wake
+phrase or a push-to-talk turn, runs authorized actions, and plays prerecorded
+Spanish responses.
+
+## Start the app
+
+From the repository root in PowerShell, with uv installed, run:
+
+```powershell
+.\mole.ps1
+```
+
+The first launch prepares missing dependencies and pinned speech models. When
+the window opens, wait for **Micrófono abierto · Di «Oye, Mole»**, then say
+«Oye, Mole» on its own. Wait for the cue or listening indicator before speaking
+the command. Activation stays available when another window has focus. Use
+**Pausar «Oye, Mole»** to stop wake listening, or close the app to stop the
+session. The push-to-talk button and Space are available in the window.
+
+Local commands work with the prepared models when the VPS is unavailable.
+See the [desktop startup specification](specs/012-default-voice-startup/spec.md).
 
 ## Development setup
 
@@ -50,7 +68,7 @@ Spanish responses and short interface cues. The [asset layout](assets/audio/READ
 describes where to place the WAVs and manifests. The
 [audio specification](specs/001-audio-assets/spec.md) records the asset contract.
 
-## Local voice engine
+## Local voice diagnostics
 
 Install the optional voice dependencies and prepare a multilingual model
 once. This downloads public model weights into the ignored `models/voice/`
@@ -110,24 +128,19 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 
 ## VPS notes from Windows
 
-With the SSH alias `vps-codex` available, launch the configured voice client
-from PowerShell. Use push-to-talk and say «Resume las notas del proyecto».
+With the SSH alias `vps-codex` available, the normal launcher connects to the
+VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-talk.
 The window shows the Spanish summary, source files and the route chosen by
 FastAPI. It can use OpenClaw or its direct Groq fallback. Local commands
 continue to run on Windows.
 
 ```powershell
-.\scripts\talk-vps.ps1
-.\scripts\talk-vps.ps1 -Wake
 .\scripts\talk-vps.ps1 -Check
+.\scripts\talk-vps.ps1 -NoWake
 ```
 
-`-Wake` adds optional activation to the same window. Prepare the model as
-described below, click **Activar «Oye, Mole»**, say «Oye, Mole» on its own and
-wait for the capture cue or listening indicator before asking for the summary.
-Push-to-talk remains available in that window.
-
-`-Check` runs the same command using text input for diagnosis. The launcher
+`-Check` runs the command using text input for diagnosis. `-NoWake` starts a
+manual-only voice session for troubleshooting. The normal launcher
 forwards port 18890 over SSH, reads the FastAPI token for the client process
 and closes the tunnel on exit. The microphone stays local. One recognized notes
 request can use the remote provider budget. See the [VPS notes specification](specs/007-vps-notes/spec.md).
@@ -140,7 +153,6 @@ diagnostic sessions. Sign in to the [Langfuse dashboard](https://langfuse.dmoler
 and select **Traces** in the project.
 
 ```powershell
-.\scripts\talk-vps.ps1 -Wake
 .\scripts\talk-vps.ps1 -Check
 .\scripts\talk-vps.ps1 -NoObserve
 ```
@@ -210,9 +222,9 @@ uv run --locked --extra voice python -m mole.evaluate --wav-manifest .mole/audio
 The [evaluation specification](specs/005-observability-evaluation/spec.md)
 defines the dataset, coverage limits and recorded baselines.
 
-## Optional «Oye, Mole» activation
+## «Oye, Mole» diagnostics
 
-Install the wake extra and explicitly fetch the pinned
+To prepare wake detection separately, install the wake extra and fetch the pinned
 [Vosk Spanish model](https://alphacephei.com/vosk/models). Its Apache-2.0
 weights are kept in the ignored `models/wake/` directory.
 
@@ -222,12 +234,10 @@ uv run --locked --extra voice --extra wake python -m mole wake fetch
 uv run --locked --extra voice --extra wake python -m mole talk --commands --wake
 ```
 
-In the focused window, click **Activar «Oye, Mole»**. Say the phrase on its
-own, wait for the capture cue or the listening indicator, and speak the
-command within five seconds. The detector waits again after the reply.
-Click **Desactivar «Oye, Mole»** or leave the window to stop wake listening.
-You can still hold Space or the talk button. A mono input between 16 and
-96 kHz is required for activation.
+The diagnostic command with `--wake` arms detection when the app opens. Say
+the phrase on its own, wait for the capture cue or the listening indicator,
+and speak the command within five seconds. The detector waits again after the
+reply. A mono input between 16 and 96 kHz is required for activation.
 
 The detector waits locally for the complete phrase and discards audio it
 hears while armed. To measure it with your own samples, use WAV PCM mono
@@ -248,7 +258,7 @@ uv run --locked --extra wake python -m mole wake evaluate .mole/wake-eval/manife
 ```
 
 The [wake phrase specification](specs/006-wake-word/spec.md) describes the
-limits of foreground activation.
+detector and its offline evaluation.
 
 The project's code is licensed under [Apache-2.0](LICENSE). The upstream
 Spec Kit scaffolding retains its [MIT license](.specify/LICENSE). Keep generated

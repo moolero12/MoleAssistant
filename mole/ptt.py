@@ -44,7 +44,7 @@ def show_ptt(
     # Keep long remote summaries readable without growing the window indefinitely.
     result = ScrolledText(root, width=64, height=10, wrap="word", state="disabled")
     result.pack(fill="both", expand=True, pady=(8, 0))
-    wake_label = tk.StringVar(value="Activar «Oye, Mole»")
+    wake_label = tk.StringVar(value="Pausar «Oye, Mole»")
 
     def show_result(text: str) -> None:
         result.configure(state="normal")
@@ -57,7 +57,7 @@ def show_ptt(
     busy = False
     closing = False
     held: str | None = None
-    armed = False
+    armed = wake is not None
     waking: Event | None = None
     wake_opened = Event()
     wake_results: SimpleQueue[bool | Exception] = SimpleQueue()
@@ -210,7 +210,7 @@ def show_ptt(
     def disarm() -> None:
         nonlocal armed
         armed = False
-        wake_label.set("Activar «Oye, Mole»")
+        wake_label.set("Reanudar «Oye, Mole»")
         if waking is not None:
             waking.set()
             status.set("Cerrando el micrófono…")
@@ -222,9 +222,9 @@ def show_ptt(
         nonlocal armed
         if armed:
             disarm()
-        elif not closing and root.focus_displayof() is not None:
+        elif not closing:
             armed = True
-            wake_label.set("Desactivar «Oye, Mole»")
+            wake_label.set("Pausar «Oye, Mole»")
             wait_for_wake()
 
     if wake is not None:
@@ -268,8 +268,8 @@ def show_ptt(
             nonlocal held
             if not closing and root.focus_displayof() is None:
                 held = None
-                disarm()
-                if busy and not release.is_set():
+                # Only a held manual capture depends on the window focus.
+                if busy and not automatic_capture and not release.is_set():
                     cancel.set()
                     release.set()
                     status.set("Cerrando el micrófono…")
@@ -297,4 +297,5 @@ def show_ptt(
     button.bind("<ButtonRelease-1>", lambda _: stop("mouse"))
     root.bind("<FocusOut>", focus_changed)
     root.protocol("WM_DELETE_WINDOW", close)
+    root.after_idle(wait_for_wake)
     root.mainloop()

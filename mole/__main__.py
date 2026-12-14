@@ -63,7 +63,12 @@ def parser() -> argparse.ArgumentParser:
     talk.add_argument(
         "--wake",
         action="store_true",
-        help="Ofrece la activación opcional con «Oye, Mole».",
+        help="Escucha «Oye, Mole» al abrir la ventana.",
+    )
+    talk.add_argument(
+        "--prepare-models",
+        action="store_true",
+        help="Prepara los modelos públicos fijados si faltan.",
     )
     wake = commands.add_parser("wake", help="Prepara o evalúa el detector local.")
     wake_commands = wake.add_subparsers(dest="operation", required=True)
@@ -138,7 +143,11 @@ def main(argv: list[str] | None = None) -> int:
                         "Se necesita una instalación de Python con Tk."
                     ) from error
                 local_audio.input_format(args.input_device)
-                transcribe = local_audio.recognizer(args.models_dir / args.model)
+                voice_path = args.models_dir / args.model
+                if args.prepare_models and not local_audio.model_ready(voice_path):
+                    print(f"Preparando el modelo de voz {args.model}…", flush=True)
+                    local_audio.provision_model(args.model, args.models_dir)
+                transcribe = local_audio.recognizer(voice_path)
                 cue = (
                     bank_asset(args.audio_dir, "sfx", "listen_end")
                     if args.cue
@@ -167,26 +176,47 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 wake_mode = None
                 if args.wake:
-                    from .wake import WAKE_CAPTURE_SECONDS, wake_listener
+                    from . import wake as wake_audio
 
-                    wake_clip = None
-                    try:
-                        wake_clip = bank_asset(args.audio_dir, "sfx", "listen_start")
-                    except VoiceError:
-                        # The window still shows when command capture starts.
-                        pass
-                    wake_mode = WakeMode(
-                        wake_listener(args.wake_models_dir, args.input_device),
-                        lambda release, opened: local_audio.record_wav(
-                            args.input_device,
-                            release,
-                            opened,
-                            seconds=WAKE_CAPTURE_SECONDS,
-                        ),
-                        (lambda: local_audio.play_wav(wake_clip, args.output_device))
-                        if wake_clip is not None
-                        else None,
-                    )
+                    enabled = True
+                    if args.prepare_models and not wake_audio.model_ready(
+                        args.wake_models_dir / wake_audio.MODEL_NAME
+                    ):
+                        print("Preparando el modelo para «Oye, Mole»…", flush=True)
+                        try:
+                            wake_audio.fetch_model(args.wake_models_dir)
+                        except VoiceError as error:
+                            # A wake model failure still permits manual capture.
+                            enabled = False
+                            print(
+                                f"{error} Puedes pulsar para hablar.", file=sys.stderr
+                            )
+                    if enabled:
+                        wake_clip = None
+                        try:
+                            wake_clip = bank_asset(
+                                args.audio_dir, "sfx", "listen_start"
+                            )
+                        except VoiceError:
+                            pass
+                        wake_mode = WakeMode(
+                            wake_audio.wake_listener(
+                                args.wake_models_dir, args.input_device
+                            ),
+                            lambda release, opened: local_audio.record_wav(
+                                args.input_device,
+                                release,
+                                opened,
+                                seconds=wake_audio.WAKE_CAPTURE_SECONDS,
+                            ),
+                            (
+                                lambda: local_audio.play_wav(
+                                    wake_clip, args.output_device
+                                )
+                            )
+                            if wake_clip is not None
+                            else None,
+                        )
                 recorder, flush = configure(
                     DEFAULT_LOG if args.metrics or args.langfuse else None,
                     args.langfuse,
