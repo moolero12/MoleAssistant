@@ -11,5 +11,6 @@ upstream review still needs the project's forge token and reviewer models.
 
 Ruff, Mypy, the Python lock check and 132 tests passed, including 14 label
 cases. The workflow parsed with a trusted base checkout and issue-scoped
-write permission. The hosted trigger can run once the workflow is on a
-trusted branch.
+write permission. Running the same classifier against the live PR #19 twice
+left a single `chore` label. The hosted trigger awaits merge into `staging`,
+the repository's default branch.

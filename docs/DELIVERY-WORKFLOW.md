@@ -102,6 +102,7 @@ keep their type. Dependabot branches use `chore`. Branches without a known type
 are skipped. The job updates the type and preserves other labels, including
 review status or dependency labels.
 
-GitHub runs the label job from the trusted base on open, reopen, edits, new
-commits or when a draft becomes ready. Once the workflow is on the trusted
-base, those events label the affected PR with the repository token.
+GitHub reads the workflow from the default branch, which is `staging` in
+M.O.L.E. After the workflow is merged there, new PR events can trigger it.
+On open, reopen, edits, new commits or when a draft becomes ready, the job
+uses the trusted `staging` base commit and the repository token.
