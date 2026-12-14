@@ -50,6 +50,7 @@ def test_recognized_voice_turn_sends_only_the_task(monkeypatch, tmp_path, route,
     request = request_mock.call_args.args[0]
     assert request.full_url == ENDPOINT
     assert request.get_header("Authorization") == "Bearer test_token"
+    assert not request.has_header("Traceparent")
     assert json.loads(request.data) == {"tarea": "resumir_notas"}
     desktop.assert_not_called()
     assert not desktop.mock_calls
