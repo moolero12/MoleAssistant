@@ -129,28 +129,36 @@ forwards port 18890 over SSH, reads the FastAPI token for the client process
 and closes the tunnel on exit. The microphone stays local. One recognized notes
 request can use the remote provider budget. See the [VPS notes specification](specs/007-vps-notes/spec.md).
 
-### Private Langfuse dashboard
+### Langfuse tracing
 
-The VPS launcher can send sanitized turn and provider timings to the
-self-hosted M.O.L.E. project. Add `-Observe` to opt in. While the launcher
-is running, open `http://127.0.0.1:13000` and select **Traces** in the project.
+The VPS launcher sends sanitized turn and provider timings to the self-hosted
+M.O.L.E. project by default. This includes push-to-talk, wake activation, and
+diagnostic sessions. Sign in to the [Langfuse dashboard](https://langfuse.dmolero.dev)
+and select **Traces** in the project.
 
 ```powershell
-.\scripts\talk-vps.ps1 -Observe -Wake
-.\scripts\talk-vps.ps1 -Observe -Check
+.\scripts\talk-vps.ps1 -Wake
+.\scripts\talk-vps.ps1 -Check
+.\scripts\talk-vps.ps1 -NoObserve
 ```
 
-For dashboard-only access, forward the same port separately while the
-launcher is closed.
+Use `-NoObserve` to disable export for the session. Existing `-Observe`
+commands still work. If the launcher cannot configure Langfuse, it warns
+and saves metrics locally while keeping the FastAPI connection. Direct
+Python entry points still use `--langfuse` to enable export.
+
+The launcher's private SSH forward also serves the dashboard at
+`http://127.0.0.1:13000`. To open it there without the launcher, run:
 
 ```powershell
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:13000 vps-codex
 ```
 
-The SSH tunnel carries the dashboard traffic. The desktop observation lists
-durations and results by phase. FastAPI and each provider attempt appear
-under the same trace ID, with token counts when reported. Audio, transcripts,
-notes and generated summaries stay out of observability. See the
+The desktop observation lists durations and results by phase. FastAPI and each
+provider attempt appear under the same trace ID, with token counts when
+reported. Audio, transcripts, notes and generated summaries stay out of
+observability. See the
+[default tracing specification](specs/009-default-langfuse/spec.md) and the
 [distributed tracing specification](specs/008-langfuse-tracing/spec.md).
 
 ## Metrics and local evaluation
