@@ -58,3 +58,51 @@ resume a failed link on the existing PR. Keep the issue number printed by
 
 Read CI results and request review through the usual process. Merge work
 branches with squash after review.
+
+## Maintenance and on-demand review
+
+In Codex, run `$docs-review` to inspect root documentation. Start with
+`detect` when you only need a report. Use `$check-status` to inspect the
+current branch, base and prerequisites before changing branches. Use
+`$pull-changes` to fast-forward the local base to the remote while keeping the
+active work branch selected.
+
+```powershell
+node .agents/skills/docs-review/scripts/docs-review.mjs detect
+bash .agents/skills/check-status/scripts/check-status.sh
+bash .agents/skills/pull-changes/scripts/pull-changes.sh
+```
+
+The upstream Bash commands require Git Bash on Windows. The direct scripts
+from `delivery-workflow` that call GitHub read `FORGE_TOKEN` from the ignored
+project `.env`. Use a project token with the access needed for the action.
+The native `delivery_workflow.py` entry point continues to use GitHub CLI
+authentication.
+
+Keep CodeRabbit for regular review. For a second review, use `$review-pr 42`
+in Codex. The upstream review flow checks CI, uses independently configured
+reviewer models and a judge, and waits for your decision before publishing
+feedback. Use `$configure-models` to set the reviewer models and run this
+check before the first review:
+
+```powershell
+node .agents/skills/configure-models/scripts/configure-models.mjs review-models --target codex
+```
+
+The bundled review profiles are installed as Codex agents. APM does not
+translate their skill lists, so use `$review-pr` to give the roles their
+review instructions. Keep the numbered feature spec in `specs/`.
+
+## Automatic PR type labels
+
+The label job uses the task-type vocabulary seen in
+[aTempo](https://github.com/venturars/aTempo/pull/459). On PRs into `staging`,
+`feature/` becomes `feat`; `fix/`, `docs/`, `refactor/`, `test/` and `chore/`
+keep their type. Dependabot branches use `chore`. Branches without a known type
+are skipped. The job updates the type and preserves other labels, including
+review status or dependency labels.
+
+GitHub reads the workflow from the default branch, which is `staging` in
+M.O.L.E. After the workflow is merged there, new PR events can trigger it.
+On open, reopen, edits, new commits or when a draft becomes ready, the job
+uses the trusted `staging` base commit and the repository token.
