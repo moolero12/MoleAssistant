@@ -1,0 +1,29 @@
+name: PR type label
+
+on:
+  pull_request_target:
+    branches: [staging]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: pr-type-label-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Use the trusted base commit when a write token is available.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Apply the pull request type
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/pr_labels.py
