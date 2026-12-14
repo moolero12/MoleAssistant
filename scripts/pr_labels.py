@@ -34,8 +34,10 @@ def task_label(branch: str, author: str) -> str | None:
 
 
 def github_request(method: str, path: str, payload: dict[str, Any] | None) -> Any:
+    # Keep the request on the API host configured for this Actions runner.
+    base_url = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
     request = Request(
-        f"https://api.github.com{path}",
+        f"{base_url}{path}",
         data=json.dumps(payload).encode("utf-8") if payload is not None else None,
         headers={
             "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
@@ -45,8 +47,18 @@ def github_request(method: str, path: str, payload: dict[str, Any] | None) -> An
         },
         method=method,
     )
-    with urlopen(request, timeout=15) as response:
-        return None if response.status == 204 else json.load(response)
+    try:
+        with urlopen(request, timeout=15) as response:
+            return None if response.status == 204 else json.load(response)
+    except HTTPError as error:
+        if error.code == 403:
+            permissions = error.headers.get("X-Accepted-GitHub-Permissions", "unknown")
+            remaining = error.headers.get("X-RateLimit-Remaining", "unknown")
+            error.add_note(
+                f"GitHub rejected {method} {path}. "
+                f"Accepted permissions: {permissions}. Rate limit remaining: {remaining}."
+            )
+        raise
 
 
 def ensure_label(api: RequestApi, repo_path: str, wanted: str) -> None:
@@ -105,15 +117,23 @@ def main() -> None:
     event = json.loads(
         Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")
     )
-    pull = event["pull_request"]
-    wanted = task_label(pull["head"]["ref"], pull["user"]["login"])
-    if pull["base"]["ref"] != "staging" or wanted is None:
-        print("No task-type label applies.")
-        return
-
     repo = os.environ["GITHUB_REPOSITORY"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Invalid GitHub repository name")
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        requested_number = str(event["inputs"]["pull_request"])
+        if not re.fullmatch(r"[1-9][0-9]*", requested_number):
+            raise ValueError("Enter a positive pull request number.")
+        # A manual repair must use the current PR metadata, not supplied branch names.
+        pull = github_request("GET", f"/repos/{repo}/pulls/{requested_number}", None)
+    else:
+        pull = event["pull_request"]
+
+    wanted = task_label(pull["head"]["ref"], pull["user"]["login"])
+    if pull["state"] != "open" or pull["base"]["ref"] != "staging" or wanted is None:
+        print("No task-type label applies.")
+        return
+
     number = int(pull["number"])
     sync_type_label(github_request, repo, number, wanted)
     print(f"PR #{number} classified as {wanted}.")

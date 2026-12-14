@@ -87,6 +87,7 @@ def test_main_does_not_label_promotion_prs(
             {
                 "pull_request": {
                     "number": 18,
+                    "state": "open",
                     "head": {"ref": "feature/anything"},
                     "base": {"ref": "main"},
                     "user": {"login": "diego"},
@@ -96,7 +97,63 @@ def test_main_does_not_label_promotion_prs(
         encoding="utf-8",
     )
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
     sync = Mock()
     monkeypatch.setattr(pr_labels, "sync_type_label", sync)
     pr_labels.main()
     sync.assert_not_called()
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_manual_run_uses_current_pr_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"inputs": {"pull_request": "21"}}), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    api = Mock(
+        return_value={
+            "number": 21,
+            "state": state,
+            "head": {"ref": "feature/20-arranque"},
+            "base": {"ref": "staging"},
+            "user": {"login": "diego"},
+        }
+    )
+    sync = Mock()
+    monkeypatch.setattr(pr_labels, "github_request", api)
+    monkeypatch.setattr(pr_labels, "sync_type_label", sync)
+
+    pr_labels.main()
+
+    api.assert_called_once_with("GET", f"{REPO_PATH}/pulls/21", None)
+    if state == "open":
+        sync.assert_called_once_with(api, REPO, 21, "feat")
+    else:
+        sync.assert_not_called()
+
+
+def test_runner_api_host_and_permission_diagnostic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_API_URL", "https://github.example/api/v3/")
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+    headers = Message()
+    headers["X-Accepted-GitHub-Permissions"] = "pull_requests=write"
+    headers["X-RateLimit-Remaining"] = "42"
+    error = HTTPError("https://github.example", 403, "Forbidden", headers, None)
+    send = Mock(side_effect=error)
+    monkeypatch.setattr(pr_labels, "urlopen", send)
+
+    with pytest.raises(HTTPError, match="403") as raised:
+        pr_labels.github_request("GET", ISSUE_PATH, None)
+
+    request = send.call_args.args[0]
+    assert request.full_url == f"https://github.example/api/v3{ISSUE_PATH}"
+    note = (
+        f"GitHub rejected GET {ISSUE_PATH}. "
+        "Accepted permissions: pull_requests=write. Rate limit remaining: 42."
+    )
+    assert raised.value.__notes__ == [note]
