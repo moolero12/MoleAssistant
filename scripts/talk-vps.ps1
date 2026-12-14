@@ -1,18 +1,20 @@
 param(
     [switch]$Check,
-    [switch]$Wake,
+    [switch]$Wake = $true,
+    [switch]$NoWake,
     [switch]$Observe = $true,
     [switch]$NoObserve
 )
 
 $ErrorActionPreference = 'Stop'
-$ssh = (Get-Command ssh.exe -CommandType Application | Select-Object -First 1).Source
+$ssh = (Get-Command ssh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 $options = @('-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=8')
 $previousToken = $env:MOLE_API_TOKEN
 $observeVariables = @('LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY', 'MOLE_LANGFUSE_SSH_TUNNEL', 'NO_PROXY')
 $previousObserve = @{}
 $extras = @()
 $observeOptions = @()
+$notesOptions = @()
 $apiTunnel = $null
 $langfuseTunnel = $null
 $exitCode = 1
@@ -41,17 +43,26 @@ function Open-SshForward([int]$Port) {
 
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
-    $apiTunnel = Open-SshForward 18890
-    $token = & $ssh @options vps-codex 'cat /etc/mole-api/api-token'
-    if ($LASTEXITCODE -ne 0 -or $token -isnot [string] -or $token -cnotmatch '^[0-9a-f]{64}$') {
-        throw 'No se pudo obtener el token de FastAPI desde vps-codex.'
+    try {
+        if (-not $ssh) { throw 'No se encontró el cliente SSH.' }
+        $apiTunnel = Open-SshForward 18890
+        $token = & $ssh @options vps-codex 'cat /etc/mole-api/api-token'
+        if ($LASTEXITCODE -ne 0 -or $token -isnot [string] -or $token -cnotmatch '^[0-9a-f]{64}$') {
+            throw 'No se pudo obtener el token de FastAPI desde vps-codex.'
+        }
+
+        # Keep session credentials in the process environment and out of stdout.
+        $env:MOLE_API_TOKEN = $token
+        $notesOptions += '--remote-notes'
+    } catch {
+        if ($Check) { throw }
+        Write-Warning 'El VPS no está disponible. Puedes usar los comandos locales.'
     }
 
-    # Keep session credentials in the process environment and out of stdout.
-    $env:MOLE_API_TOKEN = $token
     if ($Observe -and -not $NoObserve) {
         try {
             # A separate forward keeps notes available if the telemetry port fails.
+            if ($null -eq $apiTunnel) { throw 'No hay conexión SSH disponible.' }
             $langfuseTunnel = Open-SshForward 13000
             $keys = & $ssh @options vps-codex 'grep "^LANGFUSE_INIT_PROJECT_.*_KEY=" /opt/mole-langfuse/.env | cut -d= -f2-'
             if ($LASTEXITCODE -ne 0 -or $keys.Count -ne 2 -or $keys[0] -cnotmatch '^pk-lf-[0-9a-f]+$' -or
@@ -74,11 +85,11 @@ try {
         }
     }
     if ($Check) {
-        & uv run --locked @extras python -X utf8 -m mole.commands --remote-notes @observeOptions 'Resume las notas del proyecto'
+        & uv run --locked @extras python -X utf8 -m mole.commands @notesOptions @observeOptions 'Resume las notas del proyecto'
     } else {
         $extras += '--extra', 'voice'
-        $talkOptions = @('--commands', '--remote-notes') + $observeOptions
-        if ($Wake) {
+        $talkOptions = @('--commands', '--prepare-models') + $notesOptions + $observeOptions
+        if ($Wake -and -not $NoWake) {
             $extras += '--extra', 'wake'
             $talkOptions += '--wake'
         }

@@ -15,7 +15,7 @@ from mole import wake, wake_eval
 from mole.__main__ import main
 from mole.commands.contracts import NotesSummary
 from mole.commands.notes import FastApiNotes
-from mole.voice import VoiceError
+from mole.voice import SpokenReply, VoiceError
 
 
 def recognized(
@@ -210,3 +210,129 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
     assert notes.summarize.call_count == 2
     assert capture.call_args_list[0].kwargs == {}
     assert capture.call_args_list[1].kwargs == {"seconds": wake.WAKE_CAPTURE_SECONDS}
+
+
+@pytest.mark.parametrize("wake_download_fails", [False, True])
+def test_talk_can_prepare_missing_models_and_keep_manual_capture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wake_download_fails: bool
+) -> None:
+    from mole import local_audio
+
+    ptt = pytest.importorskip("mole.ptt")
+    prepare_voice = Mock()
+    prepare_wake = Mock(
+        side_effect=VoiceError("descarga fallida") if wake_download_fails else None
+    )
+    show = Mock()
+    monkeypatch.setattr(local_audio, "input_format", lambda _: (16000, 1))
+    monkeypatch.setattr(local_audio, "model_ready", lambda _: False)
+    monkeypatch.setattr(local_audio, "provision_model", prepare_voice)
+    monkeypatch.setattr(local_audio, "recognizer", lambda _: Mock())
+    monkeypatch.setattr(wake, "model_ready", lambda _: False)
+    monkeypatch.setattr(wake, "fetch_model", prepare_wake)
+    monkeypatch.setattr(ptt, "show_ptt", show)
+
+    assert (
+        main(
+            [
+                "--models-dir",
+                str(tmp_path),
+                "--wake-models-dir",
+                str(tmp_path),
+                "talk",
+                "--wake",
+                "--prepare-models",
+            ]
+        )
+        == 0
+    )
+    prepare_voice.assert_called_once_with("base", tmp_path)
+    prepare_wake.assert_called_once_with(tmp_path)
+    assert callable(show.call_args.args[0])
+    assert (show.call_args.kwargs["wake"] is None) is wake_download_fails
+
+
+def test_window_arms_at_start_and_keeps_wake_available_without_focus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ptt = pytest.importorskip("mole.ptt")
+    root = Mock()
+    root.focus_displayof.return_value = None
+    timers: list[Callable[[], None]] = []
+    idle: list[Callable[[], None]] = []
+    workers: list[Callable[[], None]] = []
+    bindings: dict[str, Callable[[object], None]] = {}
+    protocols: dict[str, Callable[[], None]] = {}
+    buttons: list[Mock] = []
+    calls: list[str] = []
+
+    def button(*_: object, **kwargs: object) -> Mock:
+        widget = Mock(**kwargs)
+        buttons.append(widget)
+        return widget
+
+    def submit_thread(
+        *, target: Callable[..., None], args: tuple[object, ...], name: str
+    ) -> Mock:
+        return Mock(start=lambda: workers.append(lambda: target(*args)))
+
+    def listen(stop: Event, opened: Event) -> bool:
+        if stop.is_set():
+            calls.append("paused")
+            return False
+        calls.append("wake closed")
+        return True
+
+    def capture(_: Event, __: Event) -> bytes:
+        calls.append("command captured")
+        return b"wav"
+
+    def play_reply(_: str) -> SpokenReply:
+        assert not workers
+        calls.append("reply played")
+        return SpokenReply("Hola")
+
+    def exercise_window() -> None:
+        idle.pop(0)()  # The window arms without clicking any control.
+        assert len(workers) == 1
+        bindings["<FocusOut>"](object())
+        idle.pop(0)()
+        workers.pop(0)()
+        timers.pop(0)()
+        workers.pop(0)()
+        timers.pop(0)()
+        assert calls == ["wake closed", "command captured", "reply played"]
+        assert len(workers) == 1  # Rearmed after playback while still unfocused.
+
+        buttons[1].command()
+        workers.pop(0)()
+        timers.pop(0)()
+        assert calls[-1] == "paused"
+        assert not workers
+
+        buttons[1].command()
+        assert len(workers) == 1
+        protocols["WM_DELETE_WINDOW"]()
+        workers.pop(0)()
+        timers.pop(0)()
+        assert calls[-1] == "paused"
+        root.destroy.assert_called_once_with()
+
+    monkeypatch.setattr(ptt.tk, "Tk", lambda: root)
+    monkeypatch.setattr(ptt.tk, "Button", button)
+    monkeypatch.setattr(ptt.tk, "Label", Mock())
+    monkeypatch.setattr(ptt.tk, "StringVar", Mock())
+    monkeypatch.setattr(ptt, "ScrolledText", Mock())
+    monkeypatch.setattr(ptt, "Thread", submit_thread)
+    root.bind.side_effect = bindings.__setitem__
+    root.protocol.side_effect = protocols.__setitem__
+    root.after_idle.side_effect = idle.append
+    root.after.side_effect = lambda _delay, fn, *args: timers.append(lambda: fn(*args))
+    root.mainloop.side_effect = exercise_window
+
+    ptt.show_ptt(
+        capture,
+        lambda _: "Hola, Mole",
+        respond=play_reply,
+        wake=ptt.WakeMode(listen, capture),
+    )

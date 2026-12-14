@@ -3,8 +3,9 @@
 ## Project and scope
 
 M.O.L.E. is a local-first personal voice assistant for Windows 11. The initial
-experience is push-to-talk, local Spanish recognition, deterministic intent
-routing, authorized Windows actions, and prerecorded replies. Keep each change
+experience is local wake activation and push-to-talk, local Spanish
+recognition, deterministic intent routing, authorized Windows actions, and
+prerecorded replies. Keep each change
 within its specification. Introduce integrations, persistent memory, background
 listening, and deployment in their own approved specifications.
 
@@ -29,9 +30,10 @@ apply the same validation and authorization to each invocation. Known commands
 work deterministically and offline. Langfuse is an optional sanitized exporter
 with a local fallback.
 
-Keep the audio session state separate from graph state. Start half-duplex and
-close the microphone while audio plays. Default to push-to-talk and validate
-any wake-word model separately before enabling it.
+Keep the audio session state separate from graph state. Keep capture
+half-duplex and close the microphone while audio plays. Arm wake detection on
+normal startup and provide an immediate pause control. Validate any wake-word
+model separately before enabling it.
 
 ## Language, style, and validation
 

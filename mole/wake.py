@@ -1,4 +1,4 @@
-"""Foreground detection of a standalone Spanish wake phrase."""
+"""Local detection of a standalone Spanish wake phrase during a voice session."""
 
 import json
 from collections.abc import Callable
