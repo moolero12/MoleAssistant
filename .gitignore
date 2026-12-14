@@ -13,3 +13,7 @@ __pycache__/
 /assets/audio/sfx/
 /models/
 /.mole/
+apm_modules/
+/.agents/skills/link-pr-to-issue/
+/.agents/skills/manage-issue/
+/.agents/skills/manage-pr/

@@ -1,0 +1,436 @@
+lockfile_version: '4'
+apm_version: 0.40.1
+manifest_targets:
+- agent-skills
+dependencies:
+- repo_url: venturars/delivery-workflow
+  name: link-pr-to-issue
+  host: github.com
+  resolved_commit: 0024af556004fb7d392123159c0163bd9fafad02
+  resolved_ref: v4.4.0
+  version: unknown
+  virtual_path: .apm/skills/link-pr-to-issue
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/link-pr-to-issue
+  - .agents/skills/link-pr-to-issue/LICENSE
+  - .agents/skills/link-pr-to-issue/SKILL.md
+  - .agents/skills/link-pr-to-issue/scripts/gh.sh
+  - .agents/skills/link-pr-to-issue/scripts/gitlab.mjs
+  deployed_file_hashes:
+    .agents/skills/link-pr-to-issue/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/link-pr-to-issue/SKILL.md: sha256:36da705739ecd124a474453efd9bd7fe87bd294bbace84750d575fee640689b5
+    .agents/skills/link-pr-to-issue/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+    .agents/skills/link-pr-to-issue/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+  content_hash: sha256:0929efafa848027907abaa9c08dc5e25dd5f8b3334a6f20cdda0ebda9158a323
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- repo_url: venturars/delivery-workflow
+  name: manage-issue
+  host: github.com
+  resolved_commit: 0024af556004fb7d392123159c0163bd9fafad02
+  resolved_ref: v4.4.0
+  version: unknown
+  virtual_path: .apm/skills/manage-issue
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/manage-issue
+  - .agents/skills/manage-issue/LICENSE
+  - .agents/skills/manage-issue/SKILL.md
+  - .agents/skills/manage-issue/assets/chore_issue.md
+  - .agents/skills/manage-issue/assets/docs_issue.md
+  - .agents/skills/manage-issue/assets/feat_issue.md
+  - .agents/skills/manage-issue/assets/fix_issue.md
+  - .agents/skills/manage-issue/assets/knowledge_issue.md
+  - .agents/skills/manage-issue/assets/refactor_issue.md
+  - .agents/skills/manage-issue/assets/test_issue.md
+  - .agents/skills/manage-issue/scripts/check-title.sh
+  - .agents/skills/manage-issue/scripts/ensure-label.sh
+  - .agents/skills/manage-issue/scripts/gh.sh
+  - .agents/skills/manage-issue/scripts/gitlab.mjs
+  - .agents/skills/manage-issue/scripts/manage-issue.sh
+  deployed_file_hashes:
+    .agents/skills/manage-issue/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/manage-issue/SKILL.md: sha256:59ef515c3e17db55c19e7945c50c6cbd84fdb54f7b1ae4a42240601724648f76
+    .agents/skills/manage-issue/assets/chore_issue.md: sha256:e4b4f9b169257d03eb80a93cf09f7f006d6695e1b66fa9b7b5758421ab1d8cf2
+    .agents/skills/manage-issue/assets/docs_issue.md: sha256:916e0089b4c38e4fd7fa5b9e11ab6c4c0cfefd0b1bd9539d51fdd14109181e0f
+    .agents/skills/manage-issue/assets/feat_issue.md: sha256:9733cadfddfe7a193b560b8192a343a0bb689873aef54243192b66c4ab14e129
+    .agents/skills/manage-issue/assets/fix_issue.md: sha256:061060e0552c0410cdb0973b905026399c7e386522e059e0848c9188b882ca02
+    .agents/skills/manage-issue/assets/knowledge_issue.md: sha256:3e3cf68b47ee04aa297b427fdf9d816310d53682a1f7de26c347d43b20b49ca8
+    .agents/skills/manage-issue/assets/refactor_issue.md: sha256:84a9ea124d4254f1d3e3d37554d7441855bd7db2654c43a52bbe2910d6d34332
+    .agents/skills/manage-issue/assets/test_issue.md: sha256:65f6c352588e2728a0e430227f653da85e1ac85799a448573cf4d4c85df09b8a
+    .agents/skills/manage-issue/scripts/check-title.sh: sha256:2c6cb8587300479b96a17fc8b15f1a508e0124ec420fcaef1e735ddbbde6dd80
+    .agents/skills/manage-issue/scripts/ensure-label.sh: sha256:33d9d232ba32b478368ca8c43d1bfdb07c4d5d49e9fb113e784c47dd6cab8e18
+    .agents/skills/manage-issue/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+    .agents/skills/manage-issue/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+    .agents/skills/manage-issue/scripts/manage-issue.sh: sha256:53c0ba3fd880691737861ebcdd160aaab26b655feb6b77144697c1c0905b42e4
+  content_hash: sha256:ef0c394341e45bf254c8d39fced681f598d5f2382fd823b3f7987e142a05c4c2
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- repo_url: venturars/delivery-workflow
+  name: manage-pr
+  host: github.com
+  resolved_commit: 0024af556004fb7d392123159c0163bd9fafad02
+  resolved_ref: v4.4.0
+  version: unknown
+  virtual_path: .apm/skills/manage-pr
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/manage-pr
+  - .agents/skills/manage-pr/LICENSE
+  - .agents/skills/manage-pr/SKILL.md
+  - .agents/skills/manage-pr/assets/chore-pull-request.md
+  - .agents/skills/manage-pr/assets/docs-pull-request.md
+  - .agents/skills/manage-pr/assets/feat-pull-request.md
+  - .agents/skills/manage-pr/assets/fix-pull-request.md
+  - .agents/skills/manage-pr/assets/knowledge-pull-request.md
+  - .agents/skills/manage-pr/assets/refactor-pull-request.md
+  - .agents/skills/manage-pr/assets/test-pull-request.md
+  - .agents/skills/manage-pr/scripts/check-title.sh
+  - .agents/skills/manage-pr/scripts/ensure-label.sh
+  - .agents/skills/manage-pr/scripts/gh.sh
+  - .agents/skills/manage-pr/scripts/gitlab.mjs
+  - .agents/skills/manage-pr/scripts/manage-pr.sh
+  deployed_file_hashes:
+    .agents/skills/manage-pr/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/manage-pr/SKILL.md: sha256:27c52b92b7723f59c88ad7cb26c344adf356b3cafbe9f98ea500bb383f27b7ea
+    .agents/skills/manage-pr/assets/chore-pull-request.md: sha256:03295182f84f62a09a3953350168373442830498a1bc74d60f0270dfc81df3b9
+    .agents/skills/manage-pr/assets/docs-pull-request.md: sha256:e6f0cde89f98ed3368054e5f3f18bd42637269b4bb5fc4da0add9ccd800e8e20
+    .agents/skills/manage-pr/assets/feat-pull-request.md: sha256:52f15b7a5535c28eb0ddc05d869fe73017fdbd9abcda90fefe47c8d0d23dc78f
+    .agents/skills/manage-pr/assets/fix-pull-request.md: sha256:0091ed28f898865f13151d3cd2b62bd1ac2f1a91bdd1728cd1b531cc59877b83
+    .agents/skills/manage-pr/assets/knowledge-pull-request.md: sha256:d25b278338fefda88f656b338e3230af7012594344f68f73be0d870276feb217
+    .agents/skills/manage-pr/assets/refactor-pull-request.md: sha256:800c46befa1e88a5f75f991d4cdf8ee726a5102660532febf9e99603889dc72f
+    .agents/skills/manage-pr/assets/test-pull-request.md: sha256:a0cbd2fe90ce3111bbdeb7fa6494d6d5451f63419d2d3caf6fdd7dbebb9250dc
+    .agents/skills/manage-pr/scripts/check-title.sh: sha256:2c6cb8587300479b96a17fc8b15f1a508e0124ec420fcaef1e735ddbbde6dd80
+    .agents/skills/manage-pr/scripts/ensure-label.sh: sha256:33d9d232ba32b478368ca8c43d1bfdb07c4d5d49e9fb113e784c47dd6cab8e18
+    .agents/skills/manage-pr/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+    .agents/skills/manage-pr/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+    .agents/skills/manage-pr/scripts/manage-pr.sh: sha256:d6c37c1ea879f0d2db292fd9c2ae62e513c3c959a38e9ee70bc9b9ec807992a5
+  content_hash: sha256:25739351514bc2afb623ddf68cd25117119c4136ae4998c0e4fc3a0c8ab051b1
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+deployments:
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/link-pr-to-issue
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/link-pr-to-issue/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/link-pr-to-issue/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  content_hash: sha256:36da705739ecd124a474453efd9bd7fe87bd294bbace84750d575fee640689b5
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/link-pr-to-issue/scripts/gh.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  content_hash: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/link-pr-to-issue/scripts/gitlab.mjs
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/link-pr-to-issue
+  content_hash: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:59ef515c3e17db55c19e7945c50c6cbd84fdb54f7b1ae4a42240601724648f76
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/chore_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:e4b4f9b169257d03eb80a93cf09f7f006d6695e1b66fa9b7b5758421ab1d8cf2
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/docs_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:916e0089b4c38e4fd7fa5b9e11ab6c4c0cfefd0b1bd9539d51fdd14109181e0f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/feat_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:9733cadfddfe7a193b560b8192a343a0bb689873aef54243192b66c4ab14e129
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/fix_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:061060e0552c0410cdb0973b905026399c7e386522e059e0848c9188b882ca02
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/knowledge_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:3e3cf68b47ee04aa297b427fdf9d816310d53682a1f7de26c347d43b20b49ca8
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/refactor_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:84a9ea124d4254f1d3e3d37554d7441855bd7db2654c43a52bbe2910d6d34332
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/assets/test_issue.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:65f6c352588e2728a0e430227f653da85e1ac85799a448573cf4d4c85df09b8a
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/scripts/check-title.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:2c6cb8587300479b96a17fc8b15f1a508e0124ec420fcaef1e735ddbbde6dd80
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/scripts/ensure-label.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:33d9d232ba32b478368ca8c43d1bfdb07c4d5d49e9fb113e784c47dd6cab8e18
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/scripts/gh.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/scripts/gitlab.mjs
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-issue/scripts/manage-issue.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-issue
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-issue
+  content_hash: sha256:53c0ba3fd880691737861ebcdd160aaab26b655feb6b77144697c1c0905b42e4
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:27c52b92b7723f59c88ad7cb26c344adf356b3cafbe9f98ea500bb383f27b7ea
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/chore-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:03295182f84f62a09a3953350168373442830498a1bc74d60f0270dfc81df3b9
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/docs-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:e6f0cde89f98ed3368054e5f3f18bd42637269b4bb5fc4da0add9ccd800e8e20
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/feat-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:52f15b7a5535c28eb0ddc05d869fe73017fdbd9abcda90fefe47c8d0d23dc78f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/fix-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:0091ed28f898865f13151d3cd2b62bd1ac2f1a91bdd1728cd1b531cc59877b83
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/knowledge-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:d25b278338fefda88f656b338e3230af7012594344f68f73be0d870276feb217
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/refactor-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:800c46befa1e88a5f75f991d4cdf8ee726a5102660532febf9e99603889dc72f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/assets/test-pull-request.md
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:a0cbd2fe90ce3111bbdeb7fa6494d6d5451f63419d2d3caf6fdd7dbebb9250dc
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/scripts/check-title.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:2c6cb8587300479b96a17fc8b15f1a508e0124ec420fcaef1e735ddbbde6dd80
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/scripts/ensure-label.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:33d9d232ba32b478368ca8c43d1bfdb07c4d5d49e9fb113e784c47dd6cab8e18
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/scripts/gh.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/scripts/gitlab.mjs
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/manage-pr/scripts/manage-pr.sh
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow/.apm/skills/manage-pr
+  active_owner: venturars/delivery-workflow/.apm/skills/manage-pr
+  content_hash: sha256:d6c37c1ea879f0d2db292fd9c2ae62e513c3c959a38e9ee70bc9b9ec807992a5
