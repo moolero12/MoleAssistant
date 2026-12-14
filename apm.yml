@@ -1,0 +1,10 @@
+name: mole-assistant
+version: 0.1.0
+description: Delivery skills for M.O.L.E. contributors
+targets:
+  - agent-skills
+dependencies:
+  apm:
+    - venturars/delivery-workflow/.apm/skills/manage-issue#v4.4.0
+    - venturars/delivery-workflow/.apm/skills/manage-pr#v4.4.0
+    - venturars/delivery-workflow/.apm/skills/link-pr-to-issue#v4.4.0

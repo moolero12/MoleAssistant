@@ -38,7 +38,8 @@ any wake-word model separately before enabling it.
 - Write source, comments, public documentation, and configuration in UTF-8.
   Keep filenames, Python identifiers, code comments, and primary docs in English.
   Use Spanish in conversation and assistant voice responses.
-- Write GitHub pull request titles, descriptions, and comments in Castilian Spanish.
+- Write GitHub issue and pull request titles, descriptions, and comments in
+  Castilian Spanish.
 - Type public Python interfaces. Use readable names and small modules. Add a
   short English comment explaining the purpose or constraint of each new
   feature where that context helps future contributors.
@@ -79,15 +80,21 @@ Use the pinned Spec Kit v1.4.5 Codex integration. The workflow is
 Constitution → Specify → Clarify (as needed) → Plan → Checklist → Tasks →
 Analyze → Implement → Converge → Review → Pull Request.
 
-1. Update `staging` with a fast-forward from the remote, then create
-   `feature/*`, `fix/*`, `docs/*`, `chore/*`, `refactor/*`, or `test/*`.
-2. Select the numbered spec under `specs/` independently of the Git branch.
+1. Open a GitHub issue for each new feature before implementation. Describe the
+   problem it addresses, the scope of the change, and how to verify it. Use the
+   existing issue if it already covers the same feature.
+2. Use the [issue-to-PR workflow](docs/DELIVERY-WORKFLOW.md) to prepare a
+   `feature/*`, `fix/*`, `docs/*`, `chore/*`, `refactor/*`, or `test/*` branch
+   from the refreshed `origin/staging` ref.
+3. Select the numbered spec under `specs/` independently of the Git branch.
    The Spec Kit Git extension remains disabled. Keep historical requirements,
    decisions, tasks, and evidence in the repo.
-3. Validate locally and use Conventional Commits. Review the diff against the
+4. Validate locally and use Conventional Commits. Review the diff against the
    acceptance criteria, including generated files, secrets, and asset handling.
-4. Open a PR toward `staging`, record CI results, and leave the merge for
-   human review. Use squash merges for work branches.
+5. After committing, publish a draft PR toward `staging` and verify the link in
+   GitHub's Development section. The workflow adds the issue reference to the
+   description. Record CI results and leave the merge for human review. Use
+   squash merges for work branches.
 
 After the one-time bootstrap, use PRs for all changes to `main` and `staging`.
 The owner alone opens and promotes `staging → main`, using a merge commit.

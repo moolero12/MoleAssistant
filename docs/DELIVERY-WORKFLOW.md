@@ -1,0 +1,60 @@
+# Issue to linked pull request
+
+M.O.L.E. uses the `manage-issue`, `manage-pr`, and `link-pr-to-issue` skills
+from [delivery-workflow v4.4.0](https://github.com/venturars/delivery-workflow/tree/v4.4.0).
+The upstream templates are available locally after the locked install.
+
+```powershell
+apm install --frozen --only apm
+apm audit --ci
+```
+
+Use the native entry point from the repository root in PowerShell. It
+requires the project Python, Git, and an authenticated GitHub CLI. Check the
+current account with `gh auth status` and use `gh auth login --hostname
+github.com` if you need to sign in. The entry point uses that session and the
+repository addressed by `origin`. It preserves Castilian titles and the
+branch names expected by M.O.L.E. CI.
+
+## Open or resume an issue
+
+Describe the problem, scope, and how to verify the change in a UTF-8 Markdown
+file. For a feature, use `.agents/skills/manage-issue/assets/feat_issue.md` as
+a starting point. Use `.mole/` for temporary submission files.
+
+```powershell
+New-Item -ItemType Directory -Force .mole | Out-Null
+Copy-Item .agents/skills/manage-issue/assets/feat_issue.md .mole/issue.md
+# Fill in .mole/issue.md before starting work.
+uv run --locked python scripts/delivery_workflow.py start --title 'Añade recordatorios' --body-file .mole/issue.md --slug recordatorios
+```
+
+The command prints the issue URL and prepares `feature/<issue>-recordatorios`
+from the fetched `origin/staging` ref. Use `--type` for another work branch
+prefix. Use `--issue` with the same type and slug to resume an existing issue,
+including after an interrupted checkout.
+
+```powershell
+uv run --locked python scripts/delivery_workflow.py start --issue 42 --slug recordatorios
+```
+
+## Publish the draft
+
+Keep the specification, plan, and tasks in the numbered Spec Kit folder. Write
+the PR description and evidence in UTF-8. For features, start from
+`.agents/skills/manage-pr/assets/feat-pull-request.md`.
+
+```powershell
+Copy-Item .agents/skills/manage-pr/assets/feat-pull-request.md .mole/pr.md
+# Fill in .mole/pr.md and commit the scoped changes before publishing.
+uv run --locked python scripts/delivery_workflow.py publish --body-file .mole/pr.md
+```
+
+The first publication pushes the committed work branch and opens a draft toward
+`staging`. It adds the issue reference and verifies the explicit link in
+GitHub's Development section. Use `publish` again to push another commit or
+resume a failed link on the existing PR. Keep the issue number printed by
+`start` and the PR number printed by `publish` for recovery.
+
+Read CI results and request review through the usual process. Merge work
+branches with squash after review.

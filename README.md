@@ -22,6 +22,9 @@ GitHub Spec Kit v1.4.5 provides the project workflow and the Codex skills in
 `.agents/skills/`. See [AGENTS.md](AGENTS.md) for branch policy, workflow,
 validation, and contributor instructions.
 
+For new work, use the [issue-to-PR workflow](docs/DELIVERY-WORKFLOW.md) to
+prepare a branch from `staging` and open a linked draft pull request.
+
 ## Pull request checks
 
 Run the same quality checks locally in the locked environment.
