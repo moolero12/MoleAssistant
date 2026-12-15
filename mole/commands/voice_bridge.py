@@ -1,4 +1,4 @@
-"""Play existing Spanish replies after a local command has completed."""
+"""Prepare Spanish replies for automatic or on-demand playback."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +28,8 @@ def voice_responder(
     audio_root: Path,
     output_device: int | None,
     speech: Speech | None = None,
+    *,
+    manual_playback: bool = False,
 ) -> VoiceResponder:
     def respond(
         transcript: str, report: Callable[[str], None] | None = None
@@ -47,7 +49,13 @@ def voice_responder(
             else Reply("No he detectado voz.", "recognition.no_speech")
         )
         return present_reply(
-            reply, audio_root, output_device, speech, report, announced=announced
+            reply,
+            audio_root,
+            output_device,
+            speech,
+            report,
+            announced=announced,
+            manual_playback=manual_playback,
         )
 
     return respond
@@ -61,12 +69,35 @@ def present_reply(
     report: Callable[[str], None] | None = None,
     *,
     announced: bool = False,
+    manual_playback: bool = False,
 ) -> SpokenReply:
     text = reply.text
     if reply.status == "confirm":
         text += " Di «sí» para confirmar o «cancela»."
     if report is not None:
         report(text)
+
+    if manual_playback:
+        # Prepare audio on the turn worker. Only the conversation's Play button opens output.
+        if reply.clip is not None:
+            try:
+                path = bank_asset(audio_root, "voice", reply.clip)
+                return SpokenReply(
+                    text, reply.close, lambda: play_wav(path, output_device)
+                )
+            except VoiceError:
+                pass
+        if speech is not None and (reply.speech_text or text).strip():
+            if not announced:
+                _play_clip(audio_root, "processing.wait", output_device)
+            try:
+                data = speech(reply.speech_text or text)
+                return SpokenReply(
+                    text, reply.close, lambda: play_wav_bytes(data, output_device)
+                )
+            except VoiceError:
+                pass
+        return SpokenReply(text, reply.close)
 
     if reply.clip is not None and _play_clip(audio_root, reply.clip, output_device):
         return SpokenReply(text, reply.close)

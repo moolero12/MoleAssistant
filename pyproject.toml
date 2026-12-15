@@ -10,6 +10,7 @@ dependencies = [
     "langchain-core>=1.2,<2",
     "langgraph>=1.0,<2",
     "langsmith>=0.16.11,<1",
+    "markdown-it-py>=4,<5",
     "pydantic>=2.12,<3",
     "pycaw>=20251023; sys_platform == 'win32'",
 ]

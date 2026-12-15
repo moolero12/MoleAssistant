@@ -18,8 +18,9 @@
 
 The normal Windows launcher opens a second private SSH forward on port 18891.
 The notes API remains at 18890. The client presents written content as soon as
-the command finishes, and plays the generated WAV from memory while the
-microphone remains closed. Other dynamic replies use the waiting clip when
+the command finishes, and the conversation window offers the generated WAV from
+memory for manual playback while the microphone remains closed. See the
+[conversation interface](../017-conversation-interface/spec.md). Other dynamic replies use the waiting clip when
 synthesis starts. Closing the
 window uses the voice session's normal worker shutdown. A stalled request is
 bounded by the request timeout.
