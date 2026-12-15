@@ -5,11 +5,13 @@ import tkinter as tk
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
 from tkinter import ttk
-from typing import Literal
 
 from .chat_markdown import markdown_runs
+from .desktop_dpi import animations_enabled, desktop_scale
+from .voice_indicator import INDICATOR_SIZE, VoiceIndicator, VoiceState
 
 FONT = "Segoe UI"
 INK = "#E8F0F7"
@@ -22,13 +24,12 @@ ACCENT = "#A9EDF3"
 LINE = "#34485D"
 MIC = "#FFCD93"
 ICON_DIR = Path(__file__).resolve().parents[1] / "assets" / "desktop"
-VoiceState = Literal["idle", "armed", "listening", "working", "playing"]
-SIGNALS: dict[VoiceState, tuple[str, str, tuple[int, ...]]] = {
-    "idle": ("Micrófono cerrado", MUTED, (3, 5, 6, 5, 3)),
-    "armed": ("Activación por voz", ACCENT, (4, 10, 15, 10, 4)),
-    "listening": ("Capturando voz", MIC, (12, 31, 49, 35, 18)),
-    "working": ("Procesando", ACCENT, (7, 17, 26, 17, 7)),
-    "playing": ("Salida de voz", "#B6C7FF", (17, 32, 44, 29, 13)),
+SIGNALS: dict[VoiceState, tuple[str, str]] = {
+    "idle": ("Micrófono cerrado", MUTED),
+    "armed": ("Activación por voz", ACCENT),
+    "listening": ("Capturando voz", MIC),
+    "working": ("Procesando", ACCENT),
+    "playing": ("Salida de voz", "#B6C7FF"),
 }
 
 
@@ -61,6 +62,7 @@ def action(
     command: Callable[[], None] | None = None,
     *,
     primary: bool = False,
+    scale: float = 1.0,
 ) -> tk.Button:
     return tk.Button(
         parent,
@@ -72,8 +74,8 @@ def action(
         activeforeground="#10232E" if primary else INK,
         disabledforeground=MUTED,
         font=(FONT, 10, "bold"),
-        padx=15,
-        pady=8,
+        padx=round(15 * scale),
+        pady=round(8 * scale),
         borderwidth=0,
         highlightthickness=1,
         highlightbackground=LINE,
@@ -94,6 +96,8 @@ class ChatWindow:
     def __init__(self, root: tk.Tk, wake_available: bool) -> None:
         self._root = root
         self._fullscreen = False
+        self._scale = desktop_scale(root)
+        px = self._px
         self._icons: dict[str, tk.PhotoImage] = {}
         for name in ("mole", "microphone", "play", "pause", "fullscreen", "restore"):
             try:
@@ -111,8 +115,13 @@ class ChatWindow:
             except tk.TclError:
                 pass
         root.title("M.O.L.E. · Asistente de voz")
-        root.geometry("1160x760")
-        root.minsize(760, 520)
+        # Scale layout distances alongside Tk fonts, and keep the window on-screen.
+        screen_width = root.winfo_screenwidth()
+        screen_height = root.winfo_screenheight()
+        width = min(px(1240), round(screen_width * 0.94))
+        height = min(px(800), round(screen_height * 0.89))
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(width, px(760)), min(height, px(520)))
         root.configure(bg=SURFACE)
         root.columnconfigure(1, weight=1)
         root.rowconfigure(0, weight=1)
@@ -120,28 +129,28 @@ class ChatWindow:
         self._history: deque[Message] = deque()
         self._welcome = True
 
-        rail = tk.Frame(root, bg=RAIL, width=224)
+        rail = tk.Frame(root, bg=RAIL, width=px(224))
         rail.grid(row=0, column=0, sticky="ns")
         rail.grid_propagate(False)
         rail.columnconfigure(0, weight=1)
         rail.rowconfigure(1, weight=1)
         identity = tk.Frame(rail, bg=RAIL)
-        identity.grid(row=0, column=0, sticky="nw", padx=26, pady=(29, 0))
+        identity.grid(row=0, column=0, sticky="nw", padx=px(26), pady=(px(29), 0))
         if brand is not None:
             tk.Label(identity, image=brand, bg=RAIL, borderwidth=0).pack(
-                anchor="w", pady=(0, 12)
+                anchor="w", pady=(0, px(12))
             )
         wordmark = label(identity, "M.O.L.E.", size=26, bold=True, bg=RAIL)
         wordmark.configure(font=("Bahnschrift", 26, "bold"))
         wordmark.pack(anchor="w")
         label(identity, "Asistente de voz", size=10, bg=RAIL, fg=MUTED).pack(
-            anchor="w", pady=(3, 0)
+            anchor="w", pady=(px(3), 0)
         )
 
         signal = tk.Frame(rail, bg=RAIL)
-        signal.grid(row=1, column=0, sticky="ew", padx=22)
-        self._meter = tk.Canvas(
-            signal, width=178, height=170, bg=RAIL, highlightthickness=0
+        signal.grid(row=1, column=0, sticky="ew", padx=px(22))
+        self._meter = VoiceIndicator(
+            signal, px(INDICATOR_SIZE), RAIL, animate=animations_enabled()
         )
         self._meter.pack()
         self._channel = tk.StringVar()
@@ -149,16 +158,16 @@ class ChatWindow:
             signal, "", size=10, bg=RAIL, fg=MUTED, textvariable=self._channel
         )
         channel.configure(anchor="center")
-        channel.pack(fill="x", pady=(2, 0))
+        channel.pack(fill="x", pady=(px(8), 0))
         self._state: VoiceState | None = None
 
         info = tk.Frame(rail, bg=RAIL)
-        info.grid(row=2, column=0, sticky="ew", padx=22, pady=24)
+        info.grid(row=2, column=0, sticky="ew", padx=px(22), pady=px(24))
         self.wake_label = tk.StringVar(value="Pausar «Oye, Mole»")
         self.wake_button: tk.Button | None = None
         if wake_available:
-            self.wake_button = action(info, "")
-            self.wake_button.configure(textvariable=self.wake_label, padx=10)
+            self.wake_button = action(info, "", scale=self._scale)
+            self.wake_button.configure(textvariable=self.wake_label, padx=px(10))
             self._button_icon(self.wake_button, "pause")
             self.wake_button.pack(fill="x")
         else:
@@ -172,25 +181,30 @@ class ChatWindow:
             main, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
         header.grid(row=0, column=0, sticky="ew")
-        title = label(header, "Conversación", size=19, bold=True, bg=PANEL)
+        heading = tk.Frame(header, bg=PANEL)
+        heading.pack(side="left", padx=(px(26), 0), pady=px(12))
+        title = label(heading, "Conversación", size=19, bold=True, bg=PANEL)
         title.configure(font=("Bahnschrift", 19, "bold"))
-        title.pack(side="left", padx=26, pady=15)
+        title.pack(anchor="w")
         self.fullscreen_button = action(
-            header, "Pantalla completa", self.toggle_fullscreen
+            header, "Pantalla completa", self.toggle_fullscreen, scale=self._scale
         )
         self._button_icon(self.fullscreen_button, "fullscreen")
-        self.fullscreen_button.pack(side="right", padx=(12, 21), pady=9)
+        self.fullscreen_button.pack(side="right", padx=(px(8), px(21)), pady=px(9))
         self.status = tk.StringVar(value="Micrófono cerrado")
         self._status_label = label(
-            header, "", size=10, bg=PANEL, fg=MUTED, textvariable=self.status
+            heading, "", size=10, bg=PANEL, fg=MUTED, textvariable=self.status
         )
-        self._status_label.pack(side="right", padx=(4, 0))
+        self._status_label.configure(wraplength=px(265), justify="left")
+        self._status_label.pack(anchor="w", pady=(px(3), 0))
         self.set_status("Micrófono cerrado")
         root.bind("<F11>", self._fullscreen_key)
         root.bind("<Escape>", self._restore_key)
 
         exchange = tk.Frame(main, bg=SURFACE)
-        exchange.grid(row=1, column=0, sticky="nsew", padx=(26, 17), pady=19)
+        exchange.grid(
+            row=1, column=0, sticky="nsew", padx=(px(26), px(17)), pady=px(19)
+        )
         exchange.columnconfigure(0, weight=1)
         exchange.rowconfigure(0, weight=1)
         self.transcript = tk.Text(
@@ -198,15 +212,15 @@ class ChatWindow:
             wrap="word",
             bg=SURFACE,
             fg=INK,
-            font=(FONT, 12),
+            font=(FONT, 13),
             relief="flat",
             borderwidth=0,
             highlightthickness=0,
             state="disabled",
-            padx=4,
-            pady=8,
-            spacing1=1,
-            spacing3=3,
+            padx=px(4),
+            pady=px(8),
+            spacing1=px(1),
+            spacing3=px(3),
             selectbackground="#315C71",
             selectforeground=INK,
             takefocus=True,
@@ -222,7 +236,7 @@ class ChatWindow:
             darkcolor=CONTROL,
             bordercolor=SURFACE,
             arrowcolor=MUTED,
-            arrowsize=11,
+            arrowsize=px(11),
             borderwidth=0,
         )
         scroll = ttk.Scrollbar(
@@ -247,36 +261,44 @@ class ChatWindow:
         styles: dict[
             str, dict[str, str | int | bool | tuple[str, int] | tuple[str, int, str]]
         ] = {
-            "welcome": {"font": ("Bahnschrift", 29, "bold"), "spacing1": 32},
-            "hint": {"foreground": MUTED, "spacing3": 9},
+            "welcome": {"font": ("Bahnschrift", 29, "bold"), "spacing1": px(32)},
+            "hint": {"foreground": MUTED, "spacing3": px(9)},
             "author": {
                 "foreground": ACCENT,
                 "font": (FONT, 10, "bold"),
-                "spacing1": 11,
+                "spacing1": px(11),
             },
-            "person": {"foreground": MUTED, "font": (FONT, 10, "bold"), "spacing1": 11},
+            "person": {
+                "foreground": MUTED,
+                "font": (FONT, 10, "bold"),
+                "spacing1": px(11),
+            },
             "request": {
                 "background": CONTROL,
-                "lmargin1": 12,
-                "lmargin2": 12,
-                "rmargin": 15,
-                "spacing1": 7,
-                "spacing3": 7,
+                "lmargin1": px(12),
+                "lmargin2": px(12),
+                "rmargin": px(15),
+                "spacing1": px(7),
+                "spacing3": px(7),
             },
-            "heading": {"font": (FONT, 15, "bold"), "spacing1": 5, "spacing3": 4},
-            "strong": {"font": (FONT, 12, "bold")},
-            "em": {"font": (FONT, 12, "italic")},
+            "heading": {
+                "font": (FONT, 16, "bold"),
+                "spacing1": px(5),
+                "spacing3": px(4),
+            },
+            "strong": {"font": (FONT, 13, "bold")},
+            "em": {"font": (FONT, 13, "italic")},
             "s": {"overstrike": True},
-            "code": {"font": ("Consolas", 11), "background": CONTROL},
+            "code": {"font": ("Consolas", 12), "background": CONTROL},
             "codeblock": {
-                "font": ("Consolas", 11),
+                "font": ("Consolas", 12),
                 "background": CONTROL,
-                "lmargin1": 10,
-                "lmargin2": 10,
+                "lmargin1": px(10),
+                "lmargin2": px(10),
             },
-            "quote": {"foreground": MUTED, "lmargin1": 16, "lmargin2": 16},
+            "quote": {"foreground": MUTED, "lmargin1": px(16), "lmargin2": px(16)},
             "list": {"foreground": ACCENT},
-            "table": {"background": PANEL, "spacing3": 4},
+            "table": {"background": PANEL, "spacing3": px(4)},
             "link": {"foreground": ACCENT, "underline": True},
             "separator": {"foreground": MUTED},
         }
@@ -301,16 +323,31 @@ class ChatWindow:
             main, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
         footer.grid(row=2, column=0, sticky="ew")
-        self.talk_button = action(footer, "Mantén pulsado para hablar", primary=True)
+        self.talk_button = action(
+            footer, "Mantén pulsado para hablar", primary=True, scale=self._scale
+        )
         self._button_icon(self.talk_button, "microphone")
-        self.talk_button.pack(side="left", padx=(26, 16), pady=17)
-        label(
+        self.talk_button.pack(side="left", padx=(px(26), px(16)), pady=px(17))
+        shortcuts = label(
             footer,
             "Espacio: hablar   ·   F11: pantalla completa",
             size=10,
             bg=PANEL,
             fg=MUTED,
-        ).pack(side="left")
+        )
+        shortcuts.configure(justify="left")
+        shortcuts.pack(side="left")
+        footer.bind(
+            "<Configure>",
+            lambda event: shortcuts.configure(
+                wraplength=max(
+                    1, event.width - self.talk_button.winfo_reqwidth() - px(54)
+                )
+            ),
+        )
+
+    def _px(self, units: int) -> int:
+        return ceil(units * self._scale)
 
     def _button_icon(self, button: tk.Button, name: str) -> None:
         if icon := self._icons.get(name):
@@ -318,8 +355,8 @@ class ChatWindow:
 
     def _fit_transcript(self, event: tk.Event) -> None:
         # Keep summaries readable on a projector or an ultrawide display.
-        width = 1120 if self._fullscreen else 940
-        self.transcript.configure(padx=max(4, (event.width - width) // 2))
+        width = self._px(1120 if self._fullscreen else 940)
+        self.transcript.configure(padx=max(self._px(4), (event.width - width) // 2))
 
     def toggle_fullscreen(self) -> None:
         self._set_fullscreen(not self._fullscreen)
@@ -327,8 +364,10 @@ class ChatWindow:
     def _set_fullscreen(self, enabled: bool) -> None:
         self._root.attributes("-fullscreen", enabled)
         self._fullscreen = enabled
-        size = 16 if enabled else 12
-        self.transcript.configure(font=(FONT, size), spacing3=5 if enabled else 3)
+        size = 16 if enabled else 13
+        self.transcript.configure(
+            font=(FONT, size), spacing3=self._px(5 if enabled else 3)
+        )
         self.transcript.tag_configure("heading", font=(FONT, size + 3, "bold"))
         self.transcript.tag_configure("strong", font=(FONT, size, "bold"))
         self.transcript.tag_configure("em", font=(FONT, size, "italic"))
@@ -362,30 +401,10 @@ class ChatWindow:
         if self._state == state:
             return
         self._state = state
-        name, color, bars = SIGNALS[state]
+        name, color = SIGNALS[state]
         self._channel.set(name)
         self._status_label.configure(fg=color)
-        self._meter.delete("all")
-        for inset, outline in ((6, LINE), (22, "#294358"), (36, color)):
-            self._meter.create_oval(
-                4 + inset, inset, 174 - inset, 170 - inset, outline=outline
-            )
-        self._meter.create_arc(
-            10, 6, 168, 164, start=30, extent=48, outline=color, style="arc", width=2
-        )
-        self._meter.create_arc(
-            10, 6, 168, 164, start=205, extent=41, outline=color, style="arc", width=2
-        )
-        for x, height in zip((65, 77, 89, 101, 113), bars, strict=True):
-            self._meter.create_line(
-                x,
-                85 - height / 2,
-                x,
-                85 + height / 2,
-                fill=color,
-                width=3,
-                capstyle="round",
-            )
+        self._meter.set_state(state, color)
 
     def _entry(self, author: str, style: str) -> Message:
         self.transcript.configure(state="normal")
@@ -421,9 +440,11 @@ class ChatWindow:
         for run in markdown_runs(text):
             self.transcript.insert("end", run.text, run.styles)
         if audio:
-            message.audio = action(self.transcript, "Preparando audio…")
+            message.audio = action(
+                self.transcript, "Preparando audio…", scale=self._scale
+            )
             message.audio.configure(state="disabled")
-            self.transcript.window_create("end", window=message.audio, pady=3)
+            self.transcript.window_create("end", window=message.audio, pady=self._px(3))
         self.transcript.insert("end", "\n")
         self._finish_entry()
         return message

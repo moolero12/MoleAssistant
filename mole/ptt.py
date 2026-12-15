@@ -9,6 +9,7 @@ from threading import Event, Thread
 from typing import Any
 
 from .chat_window import ChatWindow, Message
+from .desktop_dpi import enable_native_dpi
 from .telemetry import Outcome, Phase, Recorder, finish_as, phase
 from .voice import (
     MAX_RECORDING_SECONDS,
@@ -35,6 +36,7 @@ def show_ptt(
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
 ) -> None:
+    enable_native_dpi()
     root = tk.Tk()
     view = ChatWindow(root, wake is not None)
     button = view.talk_button

@@ -31,7 +31,8 @@ Update this guide and the view together whenever a shared style changes.
 | Pressed primary fill | `#D1FBFF` | Active talk button |
 | Pressed secondary fill | `#2A4862` | Active secondary control, with main text |
 | Text selection | `#315C71` | Selected transcript text, with main text |
-| Middle waveform ring | `#294358` | Recessed ring behind the active colour |
+| Signal track | `#294358` | Inner and outer indicator rings |
+| Signal recess | `#16283A` | Background inside the indicator |
 
 Use colour alongside a label or shape. The idle and active signals must make
 sense without colour perception. Keep the cyan focus outline visible on keyboard
@@ -58,21 +59,23 @@ Keep the product name as **M.O.L.E.**
 | Wordmark | Bahnschrift Bold | 26 | 26 |
 | Conversation title | Bahnschrift Bold | 19 | 19 |
 | Welcome headline | Bahnschrift Bold | 29 | 29 |
-| Message text | Segoe UI Regular | 12 | 16 |
-| Markdown heading | Segoe UI Bold | 15 | 19 |
-| Emphasis | Segoe UI Bold or Italic | 12 | 16 |
-| Inline and block code | Consolas Regular | 11 | 15 |
+| Message text | Segoe UI Regular | 13 | 16 |
+| Markdown heading | Segoe UI Bold | 16 | 19 |
+| Emphasis | Segoe UI Bold or Italic | 13 | 16 |
+| Inline and block code | Consolas Regular | 12 | 15 |
 | Author labels and buttons | Segoe UI Bold | 10 | 10 |
 | Status and keyboard hints | Segoe UI Regular | 10 | 10 |
 
 ## Layout and spacing
 
-- The normal window opens at **1160 × 760** and supports resizing down to
-  **760 × 520**. Geometry values are Tk screen units.
+- The normal window opens at up to **1240 × 800** logical pixels, with a
+  **760 × 520** minimum when the display has room. At startup, Windows uses
+  native DPI rendering and the layout scales to the window's display DPI.
 - The **224-unit voice rail** holds the brand at the top, the signal in the
   middle and wake activation at the bottom. Keep feature controls in the main
   pane or beside the message they affect.
-- The conversation header holds its title, status and full-screen button.
+- The conversation header places the status below the title and keeps the
+  full-screen button on the right.
   The footer holds the main talk button and keyboard hints. Button padding is
   **15 horizontal / 8 vertical**, with tighter horizontal padding for the
   rail's wake control.
@@ -87,11 +90,15 @@ Keep the product name as **M.O.L.E.**
 
 | Voice state | Rail label | Visual signal |
 | --- | --- | --- |
-| Idle | Micrófono cerrado | Muted blue with short bars |
-| Armed | Activación por voz | Cyan with a small waveform |
-| Listening | Capturando voz | Amber with tall bars |
-| Working | Procesando | Cyan with medium-height bars |
-| Playing | Salida de voz | Periwinkle with tall bars |
+| Idle | Micrófono cerrado | Short muted bars |
+| Armed | Activación por voz | Small, steady cyan waveform |
+| Listening | Capturando voz | Pulsing amber waveform |
+| Working | Procesando | Cyan arcs rotating around three moving dots |
+| Playing | Salida de voz | Periwinkle waveform with a slower rhythm |
+
+Draw the signal on a 166-unit canvas at the display's pixel density. The
+movement indicates activity in the current state. Stop the animation when the
+window is hidden and use the static state shapes when Windows animations are off.
 
 Label recognized input **Tú** and use the control surface behind it. Label
 assistant replies **M.O.L.E.** in cyan and render their Markdown on the canvas.
