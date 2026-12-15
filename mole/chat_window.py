@@ -429,13 +429,18 @@ class ChatWindow:
         return message
 
     def audio_state(
-        self, message: Message, text: str, play: Callable[[], None] | None = None
+        self,
+        message: Message,
+        text: str,
+        play: Callable[[], None] | None = None,
+        *,
+        icon: str | None = "play",
     ) -> None:
         if message.audio is not None:
             message.audio.configure(
                 text=text, state="normal" if play else "disabled", command=play or ""
             )
-            if play:
-                self._button_icon(message.audio, "play")
+            if play and icon:
+                self._button_icon(message.audio, icon)
             else:
                 message.audio.configure(image="")

@@ -101,9 +101,11 @@ no images from the reply.
 
 | Reply audio | Control copy | Behaviour |
 | --- | --- | --- |
-| Preparing | Preparando audio… | Disabled while the written result is visible |
+| Preparing live audio | Detener audio | The written result is visible and the stream can be stopped |
 | Ready | Reproducir audio | Enabled, with the play icon |
-| Playing | Reproduciendo… | Disabled until playback ends |
+| Playing live audio | Detener audio | Stops the stream and makes replay available |
+| Playing a local clip | Reproduciendo… | Disabled until playback ends |
+| Live audio interrupted | Reintentar audio | Restarts the narration without repeating the request |
 | Unavailable | Audio no disponible | Disabled, with the result still readable |
 
 Hold **Space** or the main button to talk. The pause control manages

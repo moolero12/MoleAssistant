@@ -13,6 +13,7 @@ from .telemetry import Outcome, Phase, Recorder, finish_as, phase
 from .voice import (
     MAX_RECORDING_SECONDS,
     SpokenReply,
+    StreamPlayback,
     VoiceError,
     VoiceResponder,
     voice_turn,
@@ -45,7 +46,8 @@ def show_ptt(
     previews: SimpleQueue[str] = SimpleQueue()
     playback_results: SimpleQueue[bool] = SimpleQueue()
     current: Message | None = None
-    queued_playback: tuple[Message, Callable[[], None]] | None = None
+    queued_playback: tuple[Message, StreamPlayback, bool] | None = None
+    playback_stop: Event | None = None
     busy = False
     closing = False
     held: str | None = None
@@ -144,10 +146,26 @@ def show_ptt(
                 view.reply("Captura cancelada.", audio=False)
             elif isinstance(outcome, SpokenReply):
                 message = current or view.reply(outcome.text)
-                if outcome.play is None:
+                stream = outcome.stream
+                if stream is not None:
+                    # Let Tk paint the Markdown before starting the audio worker.
+                    busy = True
+                    root.after_idle(
+                        lambda: begin_playback(
+                            message, stream, close_after=outcome.close
+                        )
+                    )
+                    return
+                play_clip = outcome.play
+                if play_clip is None:
                     view.audio_state(message, "Audio no disponible")
                 else:
-                    offer_playback(message, outcome.play)
+
+                    def play_local(_stop: Event, ready: Callable[[], None]) -> None:
+                        ready()
+                        play_clip()
+
+                    offer_playback(message, play_local, cancellable=False)
                 if outcome.close:
                     close()
             else:
@@ -214,9 +232,9 @@ def show_ptt(
         if closing:
             root.destroy()
         elif queued_playback is not None:
-            message, play = queued_playback
+            message, play, cancellable = queued_playback
             queued_playback = None
-            begin_playback(message, play)
+            begin_playback(message, play, cancellable=cancellable)
         elif held is not None:
             begin()
         elif not stop.is_set() and isinstance(detected, Exception):
@@ -257,56 +275,92 @@ def show_ptt(
     if view.wake_button is not None:
         view.wake_button.configure(command=toggle_wake)
 
-    def offer_playback(message: Message, play: Callable[[], None]) -> None:
+    def offer_playback(
+        message: Message, play: StreamPlayback, *, cancellable: bool
+    ) -> None:
         view.audio_state(
-            message, "Reproducir audio", lambda: request_playback(message, play)
+            message,
+            "Reproducir audio",
+            lambda: request_playback(message, play, cancellable=cancellable),
         )
 
-    def request_playback(message: Message, play: Callable[[], None]) -> None:
+    def request_playback(
+        message: Message, play: StreamPlayback, *, cancellable: bool
+    ) -> None:
         nonlocal queued_playback, busy
         if busy or closing or held is not None:
             return
         busy = True
         if waking is not None:
             # Only start the output after the wake worker has closed its input stream.
-            queued_playback = (message, play)
+            queued_playback = (message, play, cancellable)
             waking.set()
             view.set_status("Cerrando el micrófono…", "working")
         else:
-            begin_playback(message, play)
+            begin_playback(message, play, cancellable=cancellable)
 
-    def begin_playback(message: Message, play: Callable[[], None]) -> None:
-        view.set_status("Micrófono cerrado · Reproduciendo", "playing")
-        view.audio_state(message, "Reproduciendo…")
+    def begin_playback(
+        message: Message,
+        play: StreamPlayback,
+        *,
+        close_after: bool = False,
+        cancellable: bool = True,
+    ) -> None:
+        nonlocal playback_stop
+        stop = Event()
+        started = Event()
+        playback_stop = stop
+        if closing:
+            stop.set()
+        view.set_status("Micrófono cerrado · Preparando audio…", "working")
+        if cancellable:
+            view.audio_state(message, "Detener audio", stop.set, icon=None)
+        else:
+            view.audio_state(message, "Reproduciendo…")
 
         def run_playback() -> None:
             try:
                 with (
                     recorder.turn() if recorder is not None else nullcontext(),
-                    phase(Phase.PLAYBACK),
+                    phase(Phase.PLAYBACK) as playback,
                 ):
-                    play()
+                    if not stop.is_set():
+                        play(stop, started.set)
+                    if stop.is_set():
+                        playback.outcome = Outcome.CANCELLED
             except Exception:  # noqa: BLE001
                 playback_results.put(False)
             else:
                 playback_results.put(True)
 
         def poll_playback() -> None:
-            nonlocal busy
+            nonlocal busy, playback_stop
             try:
                 played = playback_results.get_nowait()
             except Empty:
+                if not closing and stop.is_set():
+                    view.set_status("Deteniendo audio…", "working")
+                elif not closing and started.is_set():
+                    view.set_status("Micrófono cerrado · Reproduciendo", "playing")
                 root.after(30, poll_playback)
                 return
             busy = False
+            playback_stop = None
             if closing:
                 root.destroy()
                 return
+            if close_after:
+                close()
+                return
             view.set_status("Micrófono cerrado")
-            if played:
-                offer_playback(message, play)
+            if played or stop.is_set():
+                offer_playback(message, play, cancellable=cancellable)
             else:
-                view.audio_state(message, "Audio no disponible")
+                view.audio_state(
+                    message,
+                    "Reintentar audio",
+                    lambda: request_playback(message, play, cancellable=cancellable),
+                )
             wait_for_wake()
 
         Thread(target=run_playback, args=(), name="mole-playback").start()
@@ -360,6 +414,8 @@ def show_ptt(
         disarm()
         cancel.set()
         release.set()
+        if playback_stop is not None:
+            playback_stop.set()
         if busy or waking is not None:
             view.set_status("Cerrando…", "working")
         else:

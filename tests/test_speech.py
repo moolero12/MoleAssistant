@@ -1,11 +1,17 @@
 from pathlib import Path
-from unittest.mock import Mock, call
+from threading import Event
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 
 from mole.commands.contracts import NotesSummary, Reply
 from mole.commands.engine import CommandEngine, CommandSession
-from mole.commands.speech import FastApiSpeech, speech_text
+from mole.commands.speech import (
+    PCM_BLOCK_BYTES,
+    PCM_MEDIA_TYPE,
+    FastApiSpeech,
+    speech_text,
+)
 from mole.commands.voice_bridge import present_reply, voice_responder
 from mole.voice import VoiceError
 
@@ -162,3 +168,63 @@ def test_http_timeout_is_reported_as_unavailable(
 
     with pytest.raises(VoiceError, match="generar la voz"):
         FastApiSpeech("test-token")("Hola.")
+
+
+def test_stream_publishes_text_then_starts_playback_with_only_part_of_the_pcm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actions = MagicMock()
+    http = actions.http
+    response = http.open.return_value.__enter__.return_value
+    response.headers.get.return_value = PCM_MEDIA_TYPE
+    block = bytes(PCM_BLOCK_BYTES)
+    response.read.side_effect = [block, block, block, block, b""]
+    output = actions.device.RawOutputStream.return_value.__enter__.return_value
+    output.write.return_value = False
+    monkeypatch.setattr("mole.commands.speech.build_opener", Mock(return_value=http))
+    monkeypatch.setattr(
+        "mole.local_audio.voice_module", Mock(return_value=actions.device)
+    )
+
+    outcome = present_reply(
+        Reply("**Resumen**", None, speech_text="Contenido"),
+        tmp_path,
+        None,
+        report=actions.report,
+        manual_playback=True,
+        stream=FastApiSpeech("test-token").play_stream,
+    )
+    assert actions.mock_calls == [call.report("**Resumen**")]
+    assert outcome.stream is not None
+    outcome.stream(Event(), actions.ready)
+    assert http.open.call_args.args[0].full_url.endswith("/voz/stream")
+    assert actions.mock_calls.index(call.ready()) < actions.mock_calls.index(
+        call.device.RawOutputStream().__enter__().write(block)
+    )
+    assert output.write.call_args_list == [call(block * 3), call(block)]
+    assert response.read.call_count == 5
+
+
+def test_cancel_stream_during_playback_closes_http_without_consuming_the_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    http, device = MagicMock(), MagicMock()
+    response = http.open.return_value.__enter__.return_value
+    response.headers.get.return_value = PCM_MEDIA_TYPE
+    response.read.return_value = bytes(PCM_BLOCK_BYTES)
+    output = device.RawOutputStream.return_value.__enter__.return_value
+    stop = Event()
+
+    def write(_: bytes) -> bool:
+        stop.set()
+        return False
+
+    output.write.side_effect = write
+    monkeypatch.setattr("mole.commands.speech.build_opener", Mock(return_value=http))
+    monkeypatch.setattr("mole.local_audio.voice_module", Mock(return_value=device))
+
+    FastApiSpeech("test-token").play_stream("Hola", None, stop, lambda: None)
+
+    assert response.read.call_count == 3
+    output.abort.assert_called_once()
+    http.open.return_value.__exit__.assert_called_once()
