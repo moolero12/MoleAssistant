@@ -1,10 +1,35 @@
 from pathlib import Path
 from unittest.mock import Mock, call
 
+import pytest
+
 from mole.chat_markdown import markdown_runs
 from mole.commands.contracts import Reply
 from mole.commands.voice_bridge import present_reply
 from mole.voice import VoiceError
+
+
+def test_fullscreen_keyboard_and_button_share_the_same_state() -> None:
+    window = pytest.importorskip("mole.chat_window")
+    view = window.ChatWindow.__new__(window.ChatWindow)
+    view._root = Mock()
+    view._fullscreen = False
+    view._icons = {}
+    view.fullscreen_button = Mock()
+    view.transcript = Mock()
+
+    assert view._restore_key(Mock()) is None
+    view.toggle_fullscreen()
+    view._root.attributes.assert_called_with("-fullscreen", True)
+    view.transcript.configure.assert_called_with(font=("Segoe UI", 16), spacing3=5)
+    view.fullscreen_button.configure.assert_called_with(
+        text="Salir de pantalla completa"
+    )
+    assert view._restore_key(Mock()) == "break"
+    view._root.attributes.assert_called_with("-fullscreen", False)
+    view.fullscreen_button.configure.assert_called_with(text="Pantalla completa")
+    assert view._fullscreen_key(Mock()) == "break"
+    assert view._fullscreen
 
 
 def test_markdown_preserves_structure_without_executing_html() -> None:

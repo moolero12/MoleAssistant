@@ -37,7 +37,7 @@ def show_ptt(
 ) -> None:
     root = tk.Tk()
     view = ChatWindow(root, wake is not None)
-    status, button = view.status, view.talk_button
+    button = view.talk_button
 
     release, cancel, opened, processing = Event(), Event(), Event(), Event()
     results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
@@ -118,18 +118,20 @@ def show_ptt(
         except Empty:
             if not closing and not cancel.is_set():
                 if current is not None:
-                    status.set("Micrófono cerrado · Preparando audio…")
+                    view.set_status("Micrófono cerrado · Preparando audio…", "working")
                 elif processing.is_set():
-                    status.set("Micrófono cerrado · Procesando petición…")
+                    view.set_status(
+                        "Micrófono cerrado · Procesando petición…", "working"
+                    )
                 elif opened.is_set() and not release.is_set():
-                    status.set("Escuchando…")
+                    view.set_status("Escuchando…", "listening")
             root.after(30, poll)
             return
         busy = False
         if closing:
             root.destroy()
         else:
-            status.set("Micrófono cerrado")
+            view.set_status("Micrófono cerrado")
             if current is not None and not isinstance(outcome, SpokenReply):
                 view.audio_state(current, "Audio no disponible")
             if isinstance(outcome, VoiceError):
@@ -161,8 +163,9 @@ def show_ptt(
         cancel.clear()
         opened.clear()
         processing.clear()
-        status.set(
-            "Activación detectada…" if automatic_capture else "Abriendo el micrófono…"
+        view.set_status(
+            "Activación detectada…" if automatic_capture else "Abriendo el micrófono…",
+            "working",
         )
         Thread(target=run, args=(automatic,), name="mole-voice").start()
         if not automatic_capture:
@@ -183,7 +186,7 @@ def show_ptt(
         stop = Event()
         waking = stop
         wake_opened.clear()
-        status.set("Preparando activación…")
+        view.set_status("Preparando activación…", "working")
 
         def listen(mode: WakeMode) -> None:
             try:
@@ -203,7 +206,7 @@ def show_ptt(
             detected = wake_results.get_nowait()
         except Empty:
             if wake_opened.is_set() and not stop.is_set():
-                status.set("Micrófono abierto · Di «Oye, Mole»")
+                view.set_status("Di «Oye, Mole»", "armed")
             root.after(30, poll_wake)
             return
         # A listener publishes only after its stream has closed.
@@ -218,7 +221,7 @@ def show_ptt(
             begin()
         elif not stop.is_set() and isinstance(detected, Exception):
             disarm()
-            status.set("Micrófono cerrado")
+            view.set_status("Micrófono cerrado")
             view.reply(
                 str(detected)
                 if isinstance(detected, VoiceError)
@@ -228,16 +231,16 @@ def show_ptt(
         elif not stop.is_set() and detected is True and armed and wake is not None:
             begin(wake)
         else:
-            status.set("Micrófono cerrado")
+            view.set_status("Micrófono cerrado")
             wait_for_wake()
 
     def disarm() -> None:
         nonlocal armed
         armed = False
-        view.wake_label.set("Reanudar «Oye, Mole»")
+        view.set_wake_armed(False)
         if waking is not None:
             waking.set()
-            status.set("Cerrando el micrófono…")
+            view.set_status("Cerrando el micrófono…", "working")
         if busy and automatic_capture:
             cancel.set()
             release.set()
@@ -248,7 +251,7 @@ def show_ptt(
             disarm()
         elif not closing:
             armed = True
-            view.wake_label.set("Pausar «Oye, Mole»")
+            view.set_wake_armed(True)
             wait_for_wake()
 
     if view.wake_button is not None:
@@ -256,7 +259,7 @@ def show_ptt(
 
     def offer_playback(message: Message, play: Callable[[], None]) -> None:
         view.audio_state(
-            message, "▶  Reproducir audio", lambda: request_playback(message, play)
+            message, "Reproducir audio", lambda: request_playback(message, play)
         )
 
     def request_playback(message: Message, play: Callable[[], None]) -> None:
@@ -268,12 +271,12 @@ def show_ptt(
             # Only start the output after the wake worker has closed its input stream.
             queued_playback = (message, play)
             waking.set()
-            status.set("Cerrando el micrófono…")
+            view.set_status("Cerrando el micrófono…", "working")
         else:
             begin_playback(message, play)
 
     def begin_playback(message: Message, play: Callable[[], None]) -> None:
-        status.set("Micrófono cerrado · Reproduciendo")
+        view.set_status("Micrófono cerrado · Reproduciendo", "playing")
         view.audio_state(message, "Reproduciendo…")
 
         def run_playback() -> None:
@@ -299,7 +302,7 @@ def show_ptt(
             if closing:
                 root.destroy()
                 return
-            status.set("Micrófono cerrado")
+            view.set_status("Micrófono cerrado")
             if played:
                 offer_playback(message, play)
             else:
@@ -328,7 +331,7 @@ def show_ptt(
             held = None
             release.set()
             if busy:
-                status.set("Procesando audio…")
+                view.set_status("Procesando audio…", "working")
             else:
                 wait_for_wake()
         return "break"
@@ -336,7 +339,7 @@ def show_ptt(
     def capture_limit(signal: Event) -> None:
         if signal is release and busy and not release.is_set():
             release.set()
-            status.set("Procesando audio…")
+            view.set_status("Procesando audio…", "working")
 
     def focus_changed(_: Any) -> None:
         def cancel_if_unfocused() -> None:
@@ -347,7 +350,7 @@ def show_ptt(
                 if busy and not automatic_capture and not release.is_set():
                     cancel.set()
                     release.set()
-                    status.set("Cerrando el micrófono…")
+                    view.set_status("Cerrando el micrófono…", "working")
 
         root.after_idle(cancel_if_unfocused)
 
@@ -358,7 +361,7 @@ def show_ptt(
         cancel.set()
         release.set()
         if busy or waking is not None:
-            status.set("Cerrando…")
+            view.set_status("Cerrando…", "working")
         else:
             root.destroy()
 
