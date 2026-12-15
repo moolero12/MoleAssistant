@@ -728,6 +728,7 @@ dependencies = [
     { name = "langchain-core" },
     { name = "langgraph" },
     { name = "langsmith" },
+    { name = "markdown-it-py" },
     { name = "pycaw", marker = "sys_platform == 'win32'" },
     { name = "pydantic" },
 ]
@@ -764,6 +765,7 @@ requires-dist = [
     { name = "langfuse", marker = "extra == 'telemetry'", specifier = ">=5,<6" },
     { name = "langgraph", specifier = ">=1.0,<2" },
     { name = "langsmith", specifier = ">=0.16.11,<1" },
+    { name = "markdown-it-py", specifier = ">=4,<5" },
     { name = "numpy", marker = "extra == 'voice'", specifier = ">=1.26,<3" },
     { name = "opentelemetry-sdk", marker = "extra == 'telemetry'", specifier = ">=1.30,<2" },
     { name = "pycaw", marker = "sys_platform == 'win32'", specifier = ">=20251023" },
