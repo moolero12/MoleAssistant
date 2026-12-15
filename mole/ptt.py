@@ -10,7 +10,13 @@ from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from .telemetry import Outcome, Phase, Recorder, finish_as, phase
-from .voice import MAX_RECORDING_SECONDS, SpokenReply, VoiceError, voice_turn
+from .voice import (
+    MAX_RECORDING_SECONDS,
+    SpokenReply,
+    VoiceError,
+    VoiceResponder,
+    voice_turn,
+)
 
 
 @dataclass(frozen=True)
@@ -25,7 +31,7 @@ def show_ptt(
     transcribe: Callable[[bytes], str],
     cue: Callable[[], None] | None = None,
     *,
-    respond: Callable[[str], SpokenReply] | None = None,
+    respond: VoiceResponder | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
 ) -> None:
@@ -54,6 +60,7 @@ def show_ptt(
 
     release, cancel, opened, processing = Event(), Event(), Event(), Event()
     results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
+    previews: SimpleQueue[str] = SimpleQueue()
     busy = False
     closing = False
     held: str | None = None
@@ -96,7 +103,11 @@ def show_ptt(
                     finish_as(Outcome.CANCELLED)
                     outcome = None
                 else:
-                    outcome = respond(text) if text and respond is not None else text
+                    outcome = (
+                        respond(text, previews.put)
+                        if text is not None and respond is not None
+                        else text
+                    )
             results.put(outcome)
         # A failed worker must release the UI even for an unexpected library error.
         except Exception as error:  # noqa: BLE001
@@ -104,6 +115,14 @@ def show_ptt(
 
     def poll() -> None:
         nonlocal busy
+        try:
+            preview = previews.get_nowait()
+        except Empty:
+            pass
+        else:
+            if not closing:
+                # Show reply text while synthesis runs on the voice worker.
+                show_result(preview)
         try:
             outcome = results.get_nowait()
         except Empty:

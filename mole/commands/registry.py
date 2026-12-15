@@ -112,7 +112,9 @@ def desktop_capabilities(
             )
             sources = ", ".join(summary.fuentes)
             return Reply(
-                f"Resumen · {label}\n\n{summary.resumen}\n\nFuentes: {sources}", None
+                f"Resumen · {label}\n\n{summary.resumen}\n\nFuentes: {sources}",
+                None,
+                speech_text=summary.resumen,
             )
 
         # The provider is installed only for sessions that opt in to remote notes.
