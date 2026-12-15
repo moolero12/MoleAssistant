@@ -1,4 +1,5 @@
 from pathlib import Path
+from threading import Event
 from unittest.mock import Mock, call
 
 import pytest
@@ -50,9 +51,7 @@ def test_markdown_preserves_structure_without_executing_html() -> None:
     assert "<script>alert(1)</script>" in "".join(run.text for run in runs)
 
 
-def test_manual_reply_delivers_text_first_and_only_plays_when_requested(
-    tmp_path, monkeypatch
-) -> None:
+def test_deferred_reply_delivers_text_before_playback(tmp_path, monkeypatch) -> None:
     actions = Mock()
     actions.speech.return_value = b"pcm"
     monkeypatch.setattr(
@@ -68,24 +67,24 @@ def test_manual_reply_delivers_text_first_and_only_plays_when_requested(
         actions.speech,
         actions.report,
         announced=True,
-        manual_playback=True,
+        defer_playback=True,
     )
 
     assert actions.mock_calls == [call.report("**Resumen**"), call.speech("Contenido")]
-    assert reply.play is not None
-    reply.play()
-    reply.play()
-    assert actions.mock_calls[-2:] == [call.wav(b"pcm", 3), call.wav(b"pcm", 3)]
+    assert reply.stream is not None
+    stop = Event()
+    reply.stream(stop, actions.ready)
+    actions.wav.assert_called_once_with(b"pcm", 3, stop=stop, ready=actions.ready)
 
 
-def test_manual_reply_keeps_rendered_text_when_synthesis_fails(tmp_path) -> None:
+def test_deferred_reply_keeps_rendered_text_when_synthesis_fails(tmp_path) -> None:
     reply = present_reply(
         Reply("**Resumen**", None),
         tmp_path,
         None,
         Mock(side_effect=VoiceError("Timeout")),
         announced=True,
-        manual_playback=True,
+        defer_playback=True,
     )
     assert reply.text == "**Resumen**"
-    assert reply.play is None
+    assert reply.stream is None

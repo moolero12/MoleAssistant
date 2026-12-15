@@ -131,13 +131,25 @@ def record_wav(
     return wav.getvalue()
 
 
-def play_wav(path: Path, device: int | None) -> None:
-    _play_wav(str(path), device, path.name)
+def play_wav(
+    path: Path,
+    device: int | None,
+    *,
+    stop: Event | None = None,
+    ready: Callable[[], None] | None = None,
+) -> None:
+    _play_wav(str(path), device, path.name, stop=stop, ready=ready)
 
 
-def play_wav_bytes(data: bytes, device: int | None) -> None:
+def play_wav_bytes(
+    data: bytes,
+    device: int | None,
+    *,
+    stop: Event | None = None,
+    ready: Callable[[], None] | None = None,
+) -> None:
     # Play a remote reply from memory with the same PCM constraints as local clips.
-    _play_wav(BytesIO(data), device, "la respuesta")
+    _play_wav(BytesIO(data), device, "la respuesta", stop=stop, ready=ready)
 
 
 def play_pcm_stream(
@@ -175,7 +187,16 @@ def play_pcm_stream(
         raise VoiceError(f"No se ha podido reproducir la respuesta. {error}") from error
 
 
-def _play_wav(source: str | BytesIO, device: int | None, name: str) -> None:
+def _play_wav(
+    source: str | BytesIO,
+    device: int | None,
+    name: str,
+    *,
+    stop: Event | None,
+    ready: Callable[[], None] | None,
+) -> None:
+    if stop is not None and stop.is_set():
+        return
     sd = voice_module("sounddevice")
     try:
         with wave.open(source, "rb") as wav:
@@ -193,7 +214,13 @@ def _play_wav(source: str | BytesIO, device: int | None, name: str) -> None:
             with sd.RawOutputStream(
                 device=device, samplerate=CUE_RATE, channels=1, dtype=PCM_FORMAT
             ) as output:
+                if ready is not None:
+                    ready()
                 while remaining:
+                    # Check between small writes so local replies can stop mid-clip.
+                    if stop is not None and stop.is_set():
+                        output.abort()
+                        return
                     frames = min(remaining, 4096)
                     data = wav.readframes(frames)
                     if len(data) != frames * PCM_BYTES:
@@ -201,6 +228,8 @@ def _play_wav(source: str | BytesIO, device: int | None, name: str) -> None:
                     if output.write(data):
                         raise VoiceError("La salida de audio perdió muestras.")
                     remaining -= frames
+                if stop is not None and stop.is_set():
+                    output.abort()
     except (OSError, EOFError, ValueError, wave.Error, sd.PortAudioError) as error:
         raise VoiceError(f"No se ha podido reproducir {name}. {error}") from error
 

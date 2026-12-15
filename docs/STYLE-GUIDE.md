@@ -110,7 +110,7 @@ no images from the reply.
 | Preparing live audio | Detener audio | The written result is visible and the stream can be stopped |
 | Ready | Reproducir audio | Enabled, with the play icon |
 | Playing live audio | Detener audio | Stops the stream and makes replay available |
-| Playing a local clip | Reproduciendo… | Disabled until playback ends |
+| Playing a local reply | Detener audio | Stops the recorded reply and makes replay available |
 | Live audio interrupted | Reintentar audio | Restarts the narration without repeating the request |
 | Unavailable | Audio no disponible | Disabled, with the result still readable |
 

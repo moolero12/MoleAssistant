@@ -1,11 +1,11 @@
 # Streaming speech in Mole's voice
 
 The Windows app shall render the complete Markdown reply first, then play the
-narration automatically when the private VPS starts returning audio. Known
-replies continue to use the local bank. The notes provider and the written
+narration automatically. Known replies play from the local bank, and dynamic
+replies play as the private VPS returns audio. The notes provider and the written
 result are independent of speech availability.
 
-- **FR-001** While reading a dynamic reply, the window offers a stop control.
+- **FR-001** While reading a reply, the window offers a stop control.
   After playback it offers replay. A transport or playback failure keeps the
   written result and offers an audio retry without repeating the action.
 - **FR-002** Wake listening and push-to-talk cannot open a microphone stream

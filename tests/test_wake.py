@@ -285,7 +285,14 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
     def play_reply(transcript, report=None) -> SpokenReply:
         assert not workers
         calls.append("reply ready")
-        return SpokenReply("Hola", play=lambda: calls.append("reply played"))
+
+        def narrate(stop: Event, ready: Callable[[], None]) -> None:
+            ready()
+            assert view.audio_state.call_args.args[1] == "Detener audio"
+            assert not stop.is_set()
+            calls.append("reply played")
+
+        return SpokenReply("Hola", stream=narrate)
 
     def exercise_window() -> None:
         idle.pop(0)()  # The window arms without clicking any control.
@@ -297,10 +304,18 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         workers.pop(0)()
         timers.pop(0)()
         assert calls == ["wake closed", "command captured", "reply ready"]
-        assert len(workers) == 1  # No automatic playback, wake is rearmed.
-
+        assert not workers  # Do not rearm the microphone while audio is pending.
+        idle.pop(0)()
+        assert len(workers) == 1
+        view.reply.assert_called_once_with("Hola")
+        assert view.audio_state.call_args.args[1] == "Detener audio"
         view.audio_state.call_args.args[2]()
+        workers.pop(0)()
+        timers.pop(0)()
         assert calls[-1] == "reply ready"
+        assert len(workers) == 1
+
+        view.audio_state.call_args.args[2]()  # Replay without another capture.
         workers.pop(0)()
         timers.pop(0)()
         assert calls[-1] == "paused"

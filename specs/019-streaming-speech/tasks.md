@@ -18,3 +18,9 @@ narration path.
 The private HTTP smoke test verified rejection without credentials and with
 empty text, exclusive synthesis, release after a client disconnect and a
 valid mono 24 kHz WAV from the legacy route.
+
+The Windows push-to-talk test injected the transcript «Hola», displayed the
+reply and started its Pocket TTS bank clip through the default output device.
+A second run invoked the stop button during the clip and confirmed that replay
+became available. A controller test verifies that wake detection stays paused
+until narration releases the output.

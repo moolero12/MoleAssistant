@@ -31,7 +31,7 @@ def voice_responder(
     output_device: int | None,
     speech: Speech | None = None,
     *,
-    manual_playback: bool = False,
+    defer_playback: bool = False,
     stream: StreamingSpeech | None = None,
 ) -> VoiceResponder:
     def respond(
@@ -61,7 +61,7 @@ def voice_responder(
             speech,
             report,
             announced=announced,
-            manual_playback=manual_playback,
+            defer_playback=defer_playback,
             stream=stream,
         )
 
@@ -76,7 +76,7 @@ def present_reply(
     report: Callable[[str], None] | None = None,
     *,
     announced: bool = False,
-    manual_playback: bool = False,
+    defer_playback: bool = False,
     stream: StreamingSpeech | None = None,
 ) -> SpokenReply:
     text = reply.text
@@ -85,13 +85,17 @@ def present_reply(
     if report is not None:
         report(text)
 
-    if manual_playback:
-        # Prepare audio on the turn worker. Only the conversation's Play button opens output.
+    if defer_playback:
+        # Hand narration to the GUI after it publishes the text and closes capture.
         if reply.clip is not None:
             try:
                 path = bank_asset(audio_root, "voice", reply.clip)
                 return SpokenReply(
-                    text, reply.close, lambda: play_wav(path, output_device)
+                    text,
+                    reply.close,
+                    stream=lambda stop, ready: play_wav(
+                        path, output_device, stop=stop, ready=ready
+                    ),
                 )
             except VoiceError:
                 pass
@@ -111,7 +115,11 @@ def present_reply(
             try:
                 data = speech(reply.speech_text or text)
                 return SpokenReply(
-                    text, reply.close, lambda: play_wav_bytes(data, output_device)
+                    text,
+                    reply.close,
+                    stream=lambda stop, ready: play_wav_bytes(
+                        data, output_device, stop=stop, ready=ready
+                    ),
                 )
             except VoiceError:
                 pass

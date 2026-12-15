@@ -21,7 +21,6 @@ class SpokenReply:
 
     text: str
     close: bool = False
-    play: Callable[[], None] | None = None
     stream: StreamPlayback | None = None
 
 
