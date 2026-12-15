@@ -63,7 +63,7 @@ branch protection is unavailable. See the [CI specification](specs/002-engineeri
 
 ## Local audio banks
 
-The [Chatterbox bank procedure](specs/015-chatterbox-voice-bank/spec.md)
+The [Pocket TTS bank procedure](specs/020-pocket-voice-bank/spec.md)
 provisions prerecorded Spanish responses. The
 [audio downloader](voice-downloader/README.md) also provisions short interface
 cues. The [asset layout](assets/audio/README.md) describes where to place the WAVs
