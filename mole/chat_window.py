@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Literal
 
 from .chat_markdown import markdown_runs
+from .window_chrome import style_title_bar
 
 FONT = "Segoe UI"
 INK = "#E8F0F7"
@@ -111,6 +112,7 @@ class ChatWindow:
             except tk.TclError:
                 pass
         root.title("M.O.L.E. · Asistente de voz")
+        style_title_bar(root, PANEL, INK)
         root.geometry("1160x760")
         root.minsize(760, 520)
         root.configure(bg=SURFACE)
