@@ -1,7 +1,7 @@
 """SoundDevice capture and playback, plus local Faster Whisper recognition."""
 
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from importlib import import_module
 from io import BytesIO
 from itertools import chain
@@ -138,6 +138,41 @@ def play_wav(path: Path, device: int | None) -> None:
 def play_wav_bytes(data: bytes, device: int | None) -> None:
     # Play a remote reply from memory with the same PCM constraints as local clips.
     _play_wav(BytesIO(data), device, "la respuesta")
+
+
+def play_pcm_stream(
+    chunks: Iterator[bytes],
+    device: int | None,
+    stop: Event,
+    ready: Callable[[], None],
+) -> None:
+    sd = voice_module("sounddevice")
+    pending = bytearray()
+    # Buffer 240 ms before starting output to absorb uneven network arrivals.
+    while len(pending) < CUE_RATE * PCM_BYTES * 240 // 1000 and not stop.is_set():
+        data = next(chunks, None)
+        if data is None:
+            break
+        pending.extend(data)
+    if stop.is_set():
+        return
+    if not pending:
+        raise VoiceError("El VPS no devolvió audio.")
+    try:
+        with sd.RawOutputStream(
+            device=device, samplerate=CUE_RATE, channels=1, dtype=PCM_FORMAT
+        ) as output:
+            ready()
+            for block in chain((pending,), chunks):
+                if stop.is_set():
+                    output.abort()
+                    return
+                if len(block) % PCM_BYTES or output.write(block):
+                    raise VoiceError("La reproducción en directo perdió muestras.")
+            if stop.is_set():
+                output.abort()
+    except (ValueError, sd.PortAudioError) as error:
+        raise VoiceError(f"No se ha podido reproducir la respuesta. {error}") from error
 
 
 def _play_wav(source: str | BytesIO, device: int | None, name: str) -> None:

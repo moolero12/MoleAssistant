@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                         args.audio_dir,
                         args.output_device,
-                        FastApiSpeech.from_environment()
+                        stream=FastApiSpeech.from_environment().play_stream
                         if args.remote_speech
                         else None,
                         manual_playback=True,
