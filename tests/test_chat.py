@@ -15,6 +15,7 @@ def test_fullscreen_keyboard_and_button_share_the_same_state() -> None:
     view = window.ChatWindow.__new__(window.ChatWindow)
     view._root = Mock()
     view._fullscreen = False
+    view._scale = 1.0
     view._icons = {}
     view.fullscreen_button = Mock()
     view.transcript = Mock()
