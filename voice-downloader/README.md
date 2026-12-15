@@ -1,5 +1,9 @@
 # M.O.L.E. voice downloader
 
+The active speech bank can be generated with
+[Chatterbox](../specs/015-chatterbox-voice-bank/spec.md). Use a separate
+`--output` directory for any ElevenLabs batch when Chatterbox is active.
+
 Generate and download 240 prerecorded responses in Castilian Spanish with the
 Eleven v4 text-to-speech API. The downloader uses Python 3.12 or later and the
 standard library. Run the commands from this directory.
