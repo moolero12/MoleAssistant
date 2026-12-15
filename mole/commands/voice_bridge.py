@@ -1,6 +1,6 @@
 """Play existing Spanish replies after a local command has completed."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 
 from ..assets import bank_asset
@@ -10,7 +10,17 @@ from ..voice import SpokenReply, VoiceError, VoiceResponder
 from .contracts import Reply
 from .engine import CommandSession
 
-Speech = Callable[[str], Iterable[bytes]]
+Speech = Callable[[str], bytes]
+
+
+def _play_clip(audio_root: Path, clip: str, output_device: int | None) -> bool:
+    with phase(Phase.PLAYBACK) as playback:
+        try:
+            play_wav(bank_asset(audio_root, "voice", clip), output_device)
+        except (VoiceError, OSError):
+            playback.outcome = Outcome.ERROR
+            return False
+        return True
 
 
 def voice_responder(
@@ -22,13 +32,23 @@ def voice_responder(
     def respond(
         transcript: str, report: Callable[[str], None] | None = None
     ) -> SpokenReply:
+        announced = False
+
+        def announce_wait() -> None:
+            nonlocal announced
+            announced = _play_clip(audio_root, "processing.wait", output_device)
+
         # An empty capture has a local reply and never enters command routing.
         reply = (
-            session.handle(transcript)
+            session.handle(
+                transcript, on_wait=announce_wait if speech is not None else None
+            )
             if transcript.strip()
             else Reply("No he detectado voz.", "recognition.no_speech")
         )
-        return present_reply(reply, audio_root, output_device, speech, report)
+        return present_reply(
+            reply, audio_root, output_device, speech, report, announced=announced
+        )
 
     return respond
 
@@ -39,6 +59,8 @@ def present_reply(
     output_device: int | None,
     speech: Speech | None = None,
     report: Callable[[str], None] | None = None,
+    *,
+    announced: bool = False,
 ) -> SpokenReply:
     text = reply.text
     if reply.status == "confirm":
@@ -46,31 +68,23 @@ def present_reply(
     if report is not None:
         report(text)
 
-    def local(clip: str) -> bool:
-        with phase(Phase.PLAYBACK) as playback:
-            try:
-                play_wav(bank_asset(audio_root, "voice", clip), output_device)
-            except (VoiceError, OSError):
-                playback.outcome = Outcome.ERROR
-                return False
-            return True
-
-    if reply.clip is not None and local(reply.clip):
+    if reply.clip is not None and _play_clip(audio_root, reply.clip, output_device):
         return SpokenReply(text, reply.close)
     if speech is not None and (reply.speech_text or text).strip():
-        local("processing.wait")
+        if not announced:
+            _play_clip(audio_root, "processing.wait", output_device)
         try:
-            for data in speech(reply.speech_text or text):
-                with phase(Phase.PLAYBACK) as playback:
-                    try:
-                        play_wav_bytes(data, output_device)
-                    except VoiceError:
-                        playback.outcome = Outcome.ERROR
-                        raise
+            data = speech(reply.speech_text or text)
+            with phase(Phase.PLAYBACK) as playback:
+                try:
+                    play_wav_bytes(data, output_device)
+                except VoiceError:
+                    playback.outcome = Outcome.ERROR
+                    raise
             return SpokenReply(text, reply.close)
         except VoiceError:
             # Keep the completed effect and its written result even if speech fails.
-            local("error.playback")
+            _play_clip(audio_root, "error.playback", output_device)
     if speech is not None or reply.clip is not None:
         text += " Audio de respuesta no disponible."
     return SpokenReply(text, reply.close)

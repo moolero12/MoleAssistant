@@ -3,9 +3,7 @@
 import json
 import os
 import re
-from collections.abc import Iterator
 from http.client import HTTPException
-from textwrap import wrap
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -14,17 +12,13 @@ from ..voice import VoiceError
 from .notes import NoRedirect
 
 ENDPOINT = "http://127.0.0.1:18891/voz"
-MAX_SEGMENT = 160
-MAX_WAV_BYTES = 2 * 1024 * 1024
+MAX_WAV_BYTES = 16 * 1024 * 1024
 
 
-def speech_segments(text: str) -> Iterator[str]:
-    # Keep natural pauses where possible and bound each synthesis request.
+def speech_text(text: str) -> str:
+    # Keep paragraph breaks for the synthesizer while stripping visible Markdown.
     text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|[-*]\s+)", "", text)
-    text = text.replace("**", "").replace("`", "")
-    for paragraph in re.split(r"\n+", text):
-        for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
-            yield from wrap(sentence.strip(), MAX_SEGMENT, break_on_hyphens=False)
+    return text.replace("**", "").replace("`", "").strip()
 
 
 class FastApiSpeech:
@@ -32,14 +26,10 @@ class FastApiSpeech:
         self._token = token
         self._http = build_opener(ProxyHandler({}), NoRedirect())
 
-    def __call__(self, text: str) -> Iterator[bytes]:
-        for segment in speech_segments(text):
-            yield self._synthesize(segment)
-
-    def _synthesize(self, text: str) -> bytes:
+    def __call__(self, text: str) -> bytes:
         request = Request(
             ENDPOINT,
-            data=json.dumps({"texto": text}, ensure_ascii=False).encode(),
+            data=json.dumps({"texto": speech_text(text)}, ensure_ascii=False).encode(),
             headers={
                 "Authorization": f"Bearer {self._token}",
                 "Content-Type": "application/json",
@@ -49,7 +39,7 @@ class FastApiSpeech:
         )
         with phase(Phase.SYNTHESIS) as synthesis:
             try:
-                with self._http.open(request, timeout=100) as response:
+                with self._http.open(request, timeout=540) as response:
                     if response.headers.get_content_type() != "audio/wav":
                         raise VoiceError("El VPS no devolvió un WAV.")
                     data = response.read(MAX_WAV_BYTES + 1)

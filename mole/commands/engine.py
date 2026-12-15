@@ -1,5 +1,6 @@
 """LangGraph flow and session-local confirmations."""
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from threading import Lock
 from time import monotonic
@@ -7,6 +8,7 @@ from typing import Any, Literal, Protocol, TypedDict, cast
 
 from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from langsmith import tracing_context
 from pydantic import ValidationError
 
@@ -41,6 +43,11 @@ class Turn(TypedDict, total=False):
     approved: bool
     arguments: Arguments
     reply: Reply
+
+
+@dataclass(frozen=True)
+class TurnContext:
+    on_wait: Callable[[], None] | None = None
 
 
 class GraphNode(Protocol):
@@ -84,11 +91,24 @@ class CommandEngine:
     ) -> None:
         self._registry = desktop_capabilities(desktop, notes)
         self._allowed = frozenset(self._registry) if allowed is None else allowed
-        graph = StateGraph(Turn)
+        graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
         graph.add_node("validate", _measured(self._validate, Phase.VALIDATION))
         graph.add_node("authorize", _measured(self._authorize, Phase.AUTHORIZATION))
-        graph.add_node("execute", _measured(self._execute, Phase.EXECUTION))
+        execute = _measured(self._execute, Phase.EXECUTION)
+
+        def execute_with_notice(state: Turn, runtime: Runtime[TurnContext]) -> Turn:
+            # Only authorized capabilities can announce a wait before taking effect.
+            context = runtime.context
+            if (
+                context
+                and context.on_wait
+                and self._registry[state["intent"].name].announce_wait
+            ):
+                context.on_wait()
+            return execute(state)
+
+        graph.add_node("execute", execute_with_notice)
         graph.add_node("respond", _measured(self._respond, Phase.RESPONSE))
         graph.add_edge(START, "resolve_intent")
         graph.add_conditional_edges("resolve_intent", self._after_resolution)
@@ -159,10 +179,10 @@ class CommandEngine:
     def _after_authorization(turn: Turn) -> Literal["respond", "execute"]:
         return "respond" if "reply" in turn else "execute"
 
-    def _invoke(self, turn: Turn) -> Turn:
+    def _invoke(self, turn: Turn, context: TurnContext | None = None) -> Turn:
         # A local turn never inherits remote tracing from the caller's environment.
         with tracing_context(enabled=False):
-            result = cast(Turn, self._graph.invoke(turn))
+            result = cast(Turn, self._graph.invoke(turn, context=context))
         finish_as(Outcome(result["reply"].status))
         return result
 
@@ -200,8 +220,9 @@ class CommandSession:
         self._pending: Pending | None = None
         self._lock = Lock()
 
-    def handle(self, text: str) -> Reply:
+    def handle(self, text: str, *, on_wait: Callable[[], None] | None = None) -> Reply:
         normalized = normalize(text)
+        context = TurnContext(on_wait)
         with self._lock:
             # Every subsequent turn consumes the previous request, including a failed one.
             pending, self._pending = self._pending, None
@@ -214,10 +235,10 @@ class CommandSession:
                 if normalized in CANCEL:
                     return CANCELLED
                 return self._engine._invoke(
-                    {"intent": pending.intent, "approved": True}
+                    {"intent": pending.intent, "approved": True}, context
                 )["reply"]
 
-            turn = self._engine._invoke({"normalized": normalized})
+            turn = self._engine._invoke({"normalized": normalized}, context)
             reply = turn["reply"]
             if reply.status == "confirm":
                 self._pending = Pending(turn["intent"], monotonic() + CONFIRM_SECONDS)

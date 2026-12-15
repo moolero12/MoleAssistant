@@ -3,19 +3,15 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from mole.commands.contracts import Reply
-from mole.commands.speech import MAX_SEGMENT, FastApiSpeech, speech_segments
+from mole.commands.contracts import NotesSummary, Reply
+from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.speech import FastApiSpeech, speech_text
 from mole.commands.voice_bridge import present_reply, voice_responder
 from mole.voice import VoiceError
 
 
-def test_speech_segments_keep_words_and_remove_markdown() -> None:
-    long = " ".join(["calendario"] * 30)
-    parts = list(speech_segments(f"**Hola.**\n- {long}\n- Otra pregunta."))
-    assert parts[0] == "Hola."
-    assert parts[-1] == "Otra pregunta."
-    assert all(len(part) <= MAX_SEGMENT for part in parts)
-    assert " ".join(parts[1:-1]) == long
+def test_speech_text_removes_markdown_and_keeps_the_reply_together() -> None:
+    assert speech_text("**Hola.**\n- Otra pregunta.") == "Hola.\nOtra pregunta."
 
 
 def test_local_clip_has_priority(
@@ -36,11 +32,11 @@ def test_local_clip_has_priority(
     speech.assert_not_called()
 
 
-def test_dynamic_reply_shows_text_first_and_plays_each_segment(
+def test_dynamic_reply_shows_text_first_and_plays_one_wav(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     actions = Mock()
-    actions.speech.return_value = [b"first", b"second"]
+    actions.speech.return_value = b"complete"
     monkeypatch.setattr(
         "mole.commands.voice_bridge.bank_asset", lambda *args: Path(args[-1])
     )
@@ -60,9 +56,56 @@ def test_dynamic_reply_shows_text_first_and_plays_each_segment(
         call.report(result.text),
         call.clip(Path("processing.wait"), 3),
         call.speech("Contenido"),
-        call.wav(b"first", 3),
-        call.wav(b"second", 3),
+        call.wav(b"complete", 3),
     ]
+
+
+def test_notes_announces_wait_before_calling_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actions = Mock()
+    actions.notes.summarize.return_value = NotesSummary(
+        ruta="openclaw", resumen="Primera frase. Segunda frase.", fuentes=["notas.md"]
+    )
+    actions.speech.return_value = b"complete"
+    monkeypatch.setattr(
+        "mole.commands.voice_bridge.bank_asset", lambda *args: Path(args[-1])
+    )
+    monkeypatch.setattr("mole.commands.voice_bridge.play_wav", actions.clip)
+    monkeypatch.setattr("mole.commands.voice_bridge.play_wav_bytes", actions.wav)
+
+    session = CommandSession(CommandEngine(Mock(), notes=actions.notes))
+    response = voice_responder(session, tmp_path, 3, actions.speech)(
+        "Resume las notas del proyecto", actions.report
+    )
+
+    assert actions.mock_calls == [
+        call.clip(Path("processing.wait"), 3),
+        call.notes.summarize(),
+        call.report(response.text),
+        call.speech("Primera frase. Segunda frase."),
+        call.wav(b"complete", 3),
+    ]
+
+
+def test_client_sends_the_full_text_in_one_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    http = Mock()
+    response = http.open.return_value.__enter__ = Mock()
+    http.open.return_value.__exit__ = Mock(return_value=False)
+    response.return_value.headers.get_content_type.return_value = "audio/wav"
+    response.return_value.read.return_value = b"complete"
+    monkeypatch.setattr("mole.commands.speech.build_opener", Mock(return_value=http))
+
+    assert FastApiSpeech("test-token")("Primera frase. Segunda frase.") == b"complete"
+
+    http.open.assert_called_once()
+    assert json.loads(http.open.call_args.args[0].data) == {
+        "texto": "Primera frase. Segunda frase."
+    }
 
 
 def test_speech_failure_preserves_the_result_and_close_flag(
@@ -118,4 +161,4 @@ def test_http_timeout_is_reported_as_unavailable(
     monkeypatch.setattr("mole.commands.speech.build_opener", Mock(return_value=http))
 
     with pytest.raises(VoiceError, match="generar la voz"):
-        list(FastApiSpeech("test-token")("Hola."))
+        FastApiSpeech("test-token")("Hola.")

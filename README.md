@@ -133,8 +133,9 @@ VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-t
 The window shows the Spanish summary, source files and the route chosen by
 FastAPI. It can use OpenClaw or its direct Groq fallback. The summary is read
 aloud by the VPS speech service when connected. The normal launcher uses the
-local bank for known replies and reads generated replies in segments as their
-audio becomes available. See the [dynamic speech specification](specs/016-dynamic-speech/spec.md).
+local bank for known replies. For a notes request, M.O.L.E. plays the waiting
+cue before fetching the summary and then plays the generated reply as one WAV.
+See the [dynamic speech specification](specs/016-dynamic-speech/spec.md).
 Local commands continue to run on Windows.
 
 ```powershell

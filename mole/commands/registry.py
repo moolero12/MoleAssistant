@@ -22,6 +22,7 @@ class Capability:
     schema: type[Arguments]
     handler: Callable[[Arguments], Reply]
     confirmation: Reply | None = None
+    announce_wait: bool = False
 
 
 def capability[Input: Arguments](
@@ -29,10 +30,16 @@ def capability[Input: Arguments](
     schema: type[Input],
     execute: Callable[[Input], Reply],
     confirmation: Reply | None = None,
+    *,
+    announce_wait: bool = False,
 ) -> Capability:
     # The graph validates against the paired schema before calling this handler.
     return Capability(
-        description, schema, lambda args: execute(cast(Input, args)), confirmation
+        description,
+        schema,
+        lambda args: execute(cast(Input, args)),
+        confirmation,
+        announce_wait,
     )
 
 
@@ -119,7 +126,10 @@ def desktop_capabilities(
 
         # The provider is installed only for sessions that opt in to remote notes.
         registry["summarize_notes"] = capability(
-            "Resume las notas del proyecto.", Arguments, summarize_notes
+            "Resume las notas del proyecto.",
+            Arguments,
+            summarize_notes,
+            announce_wait=True,
         )
         registry["help"] = capability(
             "Explica qué puedes hacer.",

@@ -10,23 +10,27 @@
 - **FR-004** A speech failure must preserve the text and must not retry the
   original action. The service is loopback-only, authenticated, and bounded.
   Speech inputs and results must stay out of logs, traces and persistent storage.
-- **FR-005** Announce a wait with a local clip and split long replies into
-  bounded segments. Short-term in-memory audio reuse avoids resynthesizing
-  recently repeated segments. Record sanitized request and playback timings.
+- **FR-005** Play the local waiting clip after authorization and before a
+  notes request reaches its provider. Send the spoken reply once and play it
+  as one WAV. Reuse recent audio in memory and record sanitized timings.
 
 ## Runtime
 
 The normal Windows launcher opens a second private SSH forward on port 18891.
 The notes API remains at 18890. The client presents written content as soon as
-the command finishes, plays the waiting clip for a dynamic reply, and plays
-each generated WAV from memory while the microphone remains closed. Closing the
+the command finishes, and plays the generated WAV from memory while the
+microphone remains closed. Other dynamic replies use the waiting clip when
+synthesis starts. Closing the
 window uses the voice session's normal worker shutdown. A stalled request is
-bounded by the per-segment timeout.
+bounded by the request timeout.
 
 The dedicated FastAPI service uses the same server-side token as the notes API
-and binds to `127.0.0.1`. It accepts up to 160 characters per request and handles
-one inference at a time. It keeps at most 24 WAV fragments in memory for reuse,
-with a ten-minute expiry for lookup. Raw text is not retained as a cache key.
+and binds to `127.0.0.1`. It accepts up to 16,000 characters and handles
+one request at a time, with an inference deadline. It passes short replies
+directly to Chatterbox. For replies above 320 characters, it groups text on the
+server and joins the resulting PCM into one WAV to stay within the model's
+token budget. It keeps at most 24 WAVs of up to 2 MiB each for reuse, with a
+ten-minute expiry for lookup. Raw text is not retained as a cache key.
 The service writes no speech texts or generated WAV files to disk.
 
 ## Deployment

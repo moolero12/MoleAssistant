@@ -3,9 +3,10 @@
 import hmac
 import json
 import os
+import re
 import wave
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -15,9 +16,12 @@ from time import monotonic
 from fastapi import FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-MAX_BODY = 2048
-MAX_TEXT = 160
-MAX_WAV = 2 * 1024 * 1024
+MAX_BODY = 128 * 1024
+MAX_TEXT = 16_000
+MAX_MODEL_SEGMENT = 320
+MAX_RENDER_SECONDS = 450
+MAX_WAV = 16 * 1024 * 1024
+MAX_CACHED_WAV = 2 * 1024 * 1024
 MAX_CACHE_ENTRIES = 24
 CACHE_TTL_SECONDS = 600
 PROFILE = {"exaggeration": 0.4, "temperature": 0.65, "cfg_weight": 0.5}
@@ -49,12 +53,32 @@ class SpeechService:
                 raise HTTPException(503, "Speech synthesis failed") from None
             if not audio or len(audio) > MAX_WAV:
                 raise HTTPException(503, "Invalid audio output")
-            self._cache[key] = (monotonic() + CACHE_TTL_SECONDS, audio)
-            if len(self._cache) > MAX_CACHE_ENTRIES:
-                self._cache.popitem(last=False)
+            if len(audio) <= MAX_CACHED_WAV:
+                self._cache[key] = (monotonic() + CACHE_TTL_SECONDS, audio)
+                if len(self._cache) > MAX_CACHE_ENTRIES:
+                    self._cache.popitem(last=False)
             return audio
         finally:
             self._lock.release()
+
+
+def model_segments(text: str) -> Iterator[str]:
+    # Keep ordinary replies whole. Protect the model's token budget for long text.
+    remaining = " ".join(text.split())
+    while len(remaining) > MAX_MODEL_SEGMENT:
+        head = remaining[: MAX_MODEL_SEGMENT + 1]
+        boundaries = [match.end() for match in re.finditer(r"[.!?]\s", head)]
+        split = (
+            boundaries[-1]
+            if boundaries and boundaries[-1] >= MAX_MODEL_SEGMENT // 2
+            else head.rfind(" ")
+        )
+        if split <= 0:
+            split = MAX_MODEL_SEGMENT
+        yield remaining[:split].strip()
+        remaining = remaining[split:].lstrip()
+    if remaining:
+        yield remaining
 
 
 def chatterbox_renderer(models: Path) -> Callable[[str], bytes]:
@@ -76,21 +100,29 @@ def chatterbox_renderer(models: Path) -> Callable[[str], bytes]:
             )
             model = engine
 
-        torch.manual_seed(1234)
-        tensor = model.generate(text, language_id="es", **PROFILE)
-        audio = tensor.flatten().float().detach().cpu().numpy()
-        if (
-            not audio.size
-            or not np.isfinite(audio).all()
-            or np.max(np.abs(audio)) < 0.001
-        ):
-            raise ValueError("Invalid waveform")
+        deadline = monotonic() + MAX_RENDER_SECONDS
         buffer = BytesIO()
         with wave.open(buffer, "wb") as clip:
             clip.setparams((1, 2, model.sr, 0, "NONE", "not compressed"))
-            clip.writeframes(
-                (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
-            )
+            for index, segment in enumerate(model_segments(text)):
+                if monotonic() >= deadline:
+                    raise TimeoutError("Speech deadline exceeded")
+                torch.manual_seed(1234)
+                tensor = model.generate(segment, language_id="es", **PROFILE)
+                audio = tensor.flatten().float().detach().cpu().numpy()
+                if (
+                    not audio.size
+                    or not np.isfinite(audio).all()
+                    or np.max(np.abs(audio)) < 0.001
+                ):
+                    raise ValueError("Invalid waveform")
+                if index:
+                    clip.writeframes(bytes(model.sr // 2))
+                clip.writeframes(
+                    (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+                )
+                if buffer.tell() > MAX_WAV or monotonic() >= deadline:
+                    raise ValueError("Speech exceeds the output budget")
         return buffer.getvalue()
 
     return render
