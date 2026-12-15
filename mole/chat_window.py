@@ -335,16 +335,8 @@ class ChatWindow:
             bg=PANEL,
             fg=MUTED,
         )
-        shortcuts.configure(justify="left")
+        shortcuts.configure(wraplength=px(190), justify="left")
         shortcuts.pack(side="left")
-        footer.bind(
-            "<Configure>",
-            lambda event: shortcuts.configure(
-                wraplength=max(
-                    1, event.width - self.talk_button.winfo_reqwidth() - px(54)
-                )
-            ),
-        )
 
     def _px(self, units: int) -> int:
         return ceil(units * self._scale)
