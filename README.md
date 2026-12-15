@@ -63,9 +63,11 @@ branch protection is unavailable. See the [CI specification](specs/002-engineeri
 
 ## Local audio banks
 
-The [audio downloader](voice-downloader/README.md) provisions prerecorded
-Spanish responses and short interface cues. The [asset layout](assets/audio/README.md)
-describes where to place the WAVs and manifests. The
+The [Chatterbox bank procedure](specs/015-chatterbox-voice-bank/spec.md)
+provisions prerecorded Spanish responses. The
+[audio downloader](voice-downloader/README.md) also provisions short interface
+cues. The [asset layout](assets/audio/README.md) describes where to place the WAVs
+and manifests. The
 [audio specification](specs/001-audio-assets/spec.md) records the asset contract.
 
 ## Local voice diagnostics
