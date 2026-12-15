@@ -16,6 +16,7 @@ $extras = @()
 $observeOptions = @()
 $notesOptions = @()
 $apiTunnel = $null
+$speechTunnel = $null
 $langfuseTunnel = $null
 $exitCode = 1
 
@@ -125,6 +126,15 @@ try {
     } else {
         $extras += '--extra', 'voice'
         $talkOptions = @('--commands', '--prepare-models') + $notesOptions + $observeOptions
+        if ($notesOptions.Count -gt 0) {
+            try {
+                # Speech uses a separate loopback forward so it cannot block notes setup.
+                $speechTunnel = Open-SshForward 18891
+                $talkOptions += '--remote-speech'
+            } catch {
+                Write-Warning 'La síntesis dinámica no está disponible. Los clips locales siguen disponibles.'
+            }
+        }
         if ($Wake -and -not $NoWake) {
             $extras += '--extra', 'wake'
             $talkOptions += '--wake'
@@ -137,7 +147,7 @@ try {
     foreach ($name in $previousObserve.Keys) {
         [Environment]::SetEnvironmentVariable($name, $previousObserve[$name], 'Process')
     }
-    foreach ($tunnel in @($langfuseTunnel, $apiTunnel)) {
+    foreach ($tunnel in @($speechTunnel, $langfuseTunnel, $apiTunnel)) {
         if ($null -ne $tunnel -and -not $tunnel.HasExited) {
             Stop-Process -InputObject $tunnel -ErrorAction SilentlyContinue
         }

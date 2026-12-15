@@ -46,6 +46,7 @@ class Phase(StrEnum):
     AUTHORIZATION = "authorization"
     EXECUTION = "execution"
     RESPONSE = "response"
+    SYNTHESIS = "synthesis"
     PLAYBACK = "playback"
 
 
