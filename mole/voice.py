@@ -8,6 +8,7 @@ from typing import Protocol
 from .telemetry import Outcome, Phase, finish_as, phase
 
 MAX_RECORDING_SECONDS = 15
+StreamPlayback = Callable[[Event, Callable[[], None]], None]
 
 
 class VoiceError(Exception):
@@ -20,7 +21,7 @@ class SpokenReply:
 
     text: str
     close: bool = False
-    play: Callable[[], None] | None = None
+    stream: StreamPlayback | None = None
 
 
 class VoiceResponder(Protocol):

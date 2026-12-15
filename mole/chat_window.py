@@ -12,6 +12,7 @@ from tkinter import ttk
 from .chat_markdown import markdown_runs
 from .desktop_dpi import animations_enabled, desktop_scale
 from .voice_indicator import INDICATOR_SIZE, VoiceIndicator, VoiceState
+from .window_chrome import style_title_bar
 
 FONT = "Segoe UI"
 INK = "#E8F0F7"
@@ -115,6 +116,7 @@ class ChatWindow:
             except tk.TclError:
                 pass
         root.title("M.O.L.E. · Asistente de voz")
+        style_title_bar(root, PANEL, INK)
         # Scale layout distances alongside Tk fonts, and keep the window on-screen.
         screen_width = root.winfo_screenwidth()
         screen_height = root.winfo_screenheight()
@@ -200,6 +202,11 @@ class ChatWindow:
         self.set_status("Micrófono cerrado")
         root.bind("<F11>", self._fullscreen_key)
         root.bind("<Escape>", self._restore_key)
+        # Ask the window manager to maximize without hiding the window controls.
+        if root.tk.call("tk", "windowingsystem") == "x11":
+            root.attributes("-zoomed", True)
+        else:
+            root.state("zoomed")
 
         exchange = tk.Frame(main, bg=SURFACE)
         exchange.grid(
@@ -442,13 +449,18 @@ class ChatWindow:
         return message
 
     def audio_state(
-        self, message: Message, text: str, play: Callable[[], None] | None = None
+        self,
+        message: Message,
+        text: str,
+        play: Callable[[], None] | None = None,
+        *,
+        icon: str | None = "play",
     ) -> None:
         if message.audio is not None:
             message.audio.configure(
                 text=text, state="normal" if play else "disabled", command=play or ""
             )
-            if play:
-                self._button_icon(message.audio, "play")
+            if play and icon:
+                self._button_icon(message.audio, icon)
             else:
                 message.audio.configure(image="")

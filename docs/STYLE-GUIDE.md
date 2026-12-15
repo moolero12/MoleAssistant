@@ -12,6 +12,9 @@ Update this guide and the view together whenever a shared style changes.
 
 ## Colour
 
+On Windows 11 the native title bar uses the panel colour and main text colour.
+Windows draws the standard window controls.
+
 | Role | Token | Value | Use |
 | --- | --- | --- | --- |
 | Canvas | `SURFACE` | `#101926` | Transcript and scroll track |
@@ -68,7 +71,10 @@ Keep the product name as **M.O.L.E.**
 
 ## Layout and spacing
 
-- The normal window opens at up to **1240 × 800** logical pixels, with a
+The window starts maximized with its native title bar and controls visible.
+The dimensions below apply to the restored window.
+
+- The restored window measures up to **1240 × 800** logical pixels, with a
   **760 × 520** minimum when the display has room. At startup, Windows uses
   native DPI rendering and the layout scales to the window's display DPI.
 - The **224-unit voice rail** holds the brand at the top, the signal in the
@@ -108,9 +114,11 @@ no images from the reply.
 
 | Reply audio | Control copy | Behaviour |
 | --- | --- | --- |
-| Preparing | Preparando audio… | Disabled while the written result is visible |
+| Preparing live audio | Detener audio | The written result is visible and the stream can be stopped |
 | Ready | Reproducir audio | Enabled, with the play icon |
-| Playing | Reproduciendo… | Disabled until playback ends |
+| Playing live audio | Detener audio | Stops the stream and makes replay available |
+| Playing a local reply | Detener audio | Stops the recorded reply and makes replay available |
+| Live audio interrupted | Reintentar audio | Restarts the narration without repeating the request |
 | Unavailable | Audio no disponible | Disabled, with the result still readable |
 
 Hold **Space** or the main button to talk. The pause control manages

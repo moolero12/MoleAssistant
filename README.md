@@ -63,7 +63,7 @@ branch protection is unavailable. See the [CI specification](specs/002-engineeri
 
 ## Local audio banks
 
-The [Chatterbox bank procedure](specs/015-chatterbox-voice-bank/spec.md)
+The [Pocket TTS bank procedure](specs/020-pocket-voice-bank/spec.md)
 provisions prerecorded Spanish responses. The
 [audio downloader](voice-downloader/README.md) also provisions short interface
 cues. The [asset layout](assets/audio/README.md) describes where to place the WAVs
@@ -133,16 +133,17 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 With the SSH alias `vps-codex` available, the normal launcher connects to the
 VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-talk.
 The window shows the Spanish summary, source files and the route chosen by
-FastAPI. It can use OpenClaw or its direct Groq fallback. The summary is read
-aloud on demand when the VPS speech service is connected. The conversation
-window displays Markdown and keeps each request and reply in the current
-session. The normal launcher uses the local bank for known replies. For a notes
-request, M.O.L.E. plays the waiting cue before fetching the summary. Press
-**Reproducir audio** on a reply when it is ready.
+FastAPI. It can use OpenClaw or its direct Groq fallback. The conversation
+window displays the Markdown first. Pocket TTS on the VPS then streams the
+summary in Mole's voice while Windows plays the incoming audio. Replies from
+the local bank, including «Hola», also play automatically after the text.
+Use **Detener audio** to stop and **Reproducir audio** to hear the reply again.
+For notes, M.O.L.E. plays the waiting cue
+before fetching the summary.
 Use **Pantalla completa** or **F11** to fill the display. Press **Esc**
 to return to the window.
 See the [desktop style guide](docs/STYLE-GUIDE.md) for colours, type, icons and voice states.
-See the [dynamic speech specification](specs/016-dynamic-speech/spec.md).
+See the [streaming speech specification](specs/019-streaming-speech/spec.md).
 Local commands continue to run on Windows.
 
 ```powershell

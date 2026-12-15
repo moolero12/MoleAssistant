@@ -22,7 +22,8 @@ official Spanish (Spain) demo code at revision
 generator. The model directory and the authorized WAV stay on the VPS. Profile A
 uses exaggeration `0.4`, temperature `0.65`, guidance weight `0.5`, and seed `1234`.
 
-Copy `scripts/chatterbox_bank.py` and `voice-downloader/catalog.es-ES.json` to
+Copy `scripts/chatterbox_bank.py`, `scripts/voice_bank.py` and
+`voice-downloader/catalog.es-ES.json` to
 the pilot directory. Run against a staging directory as the pilot's unprivileged
 user. Keep one generator per output directory. Reserve enough RAM for the
 measured peak of about 4.7 GiB and cap CPU usage on shared hosts.
