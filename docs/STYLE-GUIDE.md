@@ -67,6 +67,9 @@ Keep the product name as **M.O.L.E.**
 
 ## Layout and spacing
 
+The window starts maximized with its native title bar and controls visible.
+The dimensions below apply to the restored window.
+
 - The normal window opens at **1160 × 760** and supports resizing down to
   **760 × 520**. Geometry values are Tk screen units.
 - The **224-unit voice rail** holds the brand at the top, the signal in the

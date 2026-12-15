@@ -188,6 +188,11 @@ class ChatWindow:
         self.set_status("Micrófono cerrado")
         root.bind("<F11>", self._fullscreen_key)
         root.bind("<Escape>", self._restore_key)
+        # Ask the window manager to maximize without hiding the window controls.
+        if root.tk.call("tk", "windowingsystem") == "x11":
+            root.attributes("-zoomed", True)
+        else:
+            root.state("zoomed")
 
         exchange = tk.Frame(main, bg=SURFACE)
         exchange.grid(row=1, column=0, sticky="nsew", padx=(26, 17), pady=19)
