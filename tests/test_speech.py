@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 from unittest.mock import MagicMock, Mock, call
@@ -14,6 +15,47 @@ from mole.commands.speech import (
 )
 from mole.commands.voice_bridge import present_reply, voice_responder
 from mole.voice import VoiceError
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_remaining_time_uses_local_prompt_only_if_remote_audio_has_not_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: bool
+) -> None:
+    path = tmp_path / "timer.remaining.wav"
+    local = Mock()
+    monkeypatch.setattr(
+        "mole.commands.voice_bridge.bank_asset", Mock(return_value=path)
+    )
+    monkeypatch.setattr("mole.commands.voice_bridge.play_wav", local)
+
+    def speech(
+        text: str, device: int | None, stop: Event, ready: Callable[[], None]
+    ) -> None:
+        assert text == "Quedan 7 segundos."
+        if started:
+            ready()
+        raise VoiceError("Conexión interrumpida")
+
+    reply = present_reply(
+        Reply(
+            "Quedan 7 segundos.", "timer.remaining", speech_text="Quedan 7 segundos."
+        ),
+        tmp_path,
+        None,
+        defer_playback=True,
+        stream=speech,
+    )
+    assert reply.stream is not None
+    ready = Mock()
+    stop = Event()
+    if started:
+        with pytest.raises(VoiceError, match="Conexión"):
+            reply.stream(stop, ready)
+        local.assert_not_called()
+        ready.assert_called_once()
+    else:
+        reply.stream(stop, ready)
+        local.assert_called_once_with(path, None, stop=stop, ready=ready)
 
 
 def test_speech_text_removes_markdown_and_keeps_the_reply_together() -> None:

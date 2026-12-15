@@ -87,26 +87,43 @@ def present_reply(
 
     if defer_playback:
         # Hand narration to the GUI after it publishes the text and closes capture.
+        path = None
         if reply.clip is not None:
             try:
                 path = bank_asset(audio_root, "voice", reply.clip)
-                return SpokenReply(
-                    text,
-                    reply.close,
-                    stream=lambda stop, ready: play_wav(
-                        path, output_device, stop=stop, ready=ready
-                    ),
-                )
             except VoiceError:
                 pass
         narration = reply.speech_text or text
-        if stream is not None and narration.strip():
-            # The GUI publishes the result before opening the PCM stream.
+        if (
+            stream is not None
+            and narration.strip()
+            and (path is None or reply.speech_text is not None)
+        ):
+            speak = stream
+
+            def play_reply(stop: Event, ready: Callable[[], None]) -> None:
+                started = False
+
+                def mark_started() -> None:
+                    nonlocal started
+                    started = True
+                    ready()
+
+                try:
+                    speak(narration, output_device, stop, mark_started)
+                except VoiceError:
+                    if path is None or started or stop.is_set():
+                        raise
+                    play_wav(path, output_device, stop=stop, ready=ready)
+
+            return SpokenReply(text, reply.close, stream=play_reply)
+        if path is not None:
+            local_path = path
             return SpokenReply(
                 text,
                 reply.close,
-                stream=lambda stop, ready: stream(
-                    narration, output_device, stop, ready
+                stream=lambda stop, ready: play_wav(
+                    local_path, output_device, stop=stop, ready=ready
                 ),
             )
         if speech is not None and narration.strip():

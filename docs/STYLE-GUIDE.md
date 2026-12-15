@@ -82,6 +82,9 @@ The dimensions below apply to the restored window.
   pane or beside the message they affect.
 - The conversation header places the status below the title and keeps the
   full-screen button on the right.
+- **Tareas activas** sits below the header. Each row keeps the task name on
+  the left, its countdown in cyan monospace and the cancellation button on
+  the right. Update the value in place to preserve keyboard focus.
   The footer holds the main talk button and keyboard hints. Button padding is
   **15 horizontal / 8 vertical**, with tighter horizontal padding for the
   rail's wake control.

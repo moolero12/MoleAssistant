@@ -3,7 +3,9 @@
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..timers import MAX_TIMER_SECONDS
 
 App = Literal["browser", "calculator", "vscode"]
 Direction = Literal["up", "down"]
@@ -24,6 +26,14 @@ class Volume(Arguments):
 
 class Mute(Arguments):
     muted: bool
+
+
+class StartTimer(Arguments):
+    seconds: int = Field(ge=1, le=MAX_TIMER_SECONDS)
+
+
+class TimerTarget(Arguments):
+    number: int | None = Field(default=None, ge=1)
 
 
 class NotesSummary(Arguments):

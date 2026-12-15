@@ -33,6 +33,9 @@ CAPABILITIES = frozenset(
         "standby",
         "shutdown",
         "summarize_notes",
+        "start_timer",
+        "list_timers",
+        "cancel_timer",
     }
 )
 
