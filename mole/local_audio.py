@@ -132,9 +132,18 @@ def record_wav(
 
 
 def play_wav(path: Path, device: int | None) -> None:
+    _play_wav(str(path), device, path.name)
+
+
+def play_wav_bytes(data: bytes, device: int | None) -> None:
+    # Play a remote reply from memory with the same PCM constraints as local clips.
+    _play_wav(BytesIO(data), device, "la respuesta")
+
+
+def _play_wav(source: str | BytesIO, device: int | None, name: str) -> None:
     sd = voice_module("sounddevice")
     try:
-        with wave.open(str(path), "rb") as wav:
+        with wave.open(source, "rb") as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (
                 1,
                 2,
@@ -158,7 +167,7 @@ def play_wav(path: Path, device: int | None) -> None:
                         raise VoiceError("La salida de audio perdió muestras.")
                     remaining -= frames
     except (OSError, EOFError, ValueError, wave.Error, sd.PortAudioError) as error:
-        raise VoiceError(f"No se ha podido reproducir {path.name}. {error}") from error
+        raise VoiceError(f"No se ha podido reproducir {name}. {error}") from error
 
 
 def model_ready(path: Path) -> bool:

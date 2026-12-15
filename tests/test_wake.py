@@ -287,7 +287,7 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         calls.append("command captured")
         return b"wav"
 
-    def play_reply(_: str) -> SpokenReply:
+    def play_reply(transcript, report=None) -> SpokenReply:
         assert not workers
         calls.append("reply played")
         return SpokenReply("Hola")

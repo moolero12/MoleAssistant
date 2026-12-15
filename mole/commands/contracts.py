@@ -52,6 +52,7 @@ class Reply:
     clip: str | None
     status: Status = "ok"
     close: bool = False
+    speech_text: str | None = None
 
 
 class DesktopError(Exception):
