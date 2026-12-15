@@ -6,11 +6,17 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
-from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
+from .chat_window import ChatWindow, Message
 from .telemetry import Outcome, Phase, Recorder, finish_as, phase
-from .voice import MAX_RECORDING_SECONDS, SpokenReply, VoiceError, voice_turn
+from .voice import (
+    MAX_RECORDING_SECONDS,
+    SpokenReply,
+    VoiceError,
+    VoiceResponder,
+    voice_turn,
+)
 
 
 @dataclass(frozen=True)
@@ -25,35 +31,21 @@ def show_ptt(
     transcribe: Callable[[bytes], str],
     cue: Callable[[], None] | None = None,
     *,
-    respond: Callable[[str], SpokenReply] | None = None,
+    respond: VoiceResponder | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
 ) -> None:
     root = tk.Tk()
-    root.title("M.O.L.E. · Voz")
-    root.minsize(460, 270)
-    root.configure(padx=22, pady=18)
-    status = tk.StringVar(value="Micrófono cerrado")
-    tk.Label(
-        root,
-        text=f"Mantén pulsado el botón o Espacio. Límite de {MAX_RECORDING_SECONDS} s.",
-    ).pack(anchor="w")
-    button = tk.Button(root, text="Mantén pulsado para hablar", takefocus=True)
-    button.pack(fill="x", pady=12)
-    tk.Label(root, textvariable=status, anchor="w").pack(fill="x")
-    # Keep long remote summaries readable without growing the window indefinitely.
-    result = ScrolledText(root, width=64, height=10, wrap="word", state="disabled")
-    result.pack(fill="both", expand=True, pady=(8, 0))
-    wake_label = tk.StringVar(value="Pausar «Oye, Mole»")
-
-    def show_result(text: str) -> None:
-        result.configure(state="normal")
-        result.delete("1.0", "end")
-        result.insert("1.0", text)
-        result.configure(state="disabled")
+    view = ChatWindow(root, wake is not None)
+    status, button = view.status, view.talk_button
 
     release, cancel, opened, processing = Event(), Event(), Event(), Event()
     results: SimpleQueue[str | SpokenReply | None | Exception] = SimpleQueue()
+    requests: SimpleQueue[str] = SimpleQueue()
+    previews: SimpleQueue[str] = SimpleQueue()
+    playback_results: SimpleQueue[bool] = SimpleQueue()
+    current: Message | None = None
+    queued_playback: tuple[Message, Callable[[], None]] | None = None
     busy = False
     closing = False
     held: str | None = None
@@ -96,19 +88,38 @@ def show_ptt(
                     finish_as(Outcome.CANCELLED)
                     outcome = None
                 else:
-                    outcome = respond(text) if text and respond is not None else text
+                    if text:
+                        requests.put(text)
+                    outcome = (
+                        respond(text, previews.put)
+                        if text is not None and respond is not None
+                        else text
+                    )
             results.put(outcome)
         # A failed worker must release the UI even for an unexpected library error.
         except Exception as error:  # noqa: BLE001
             results.put(error)
 
     def poll() -> None:
-        nonlocal busy
+        nonlocal busy, current
+        while not requests.empty():
+            request = requests.get_nowait()
+            if not closing:
+                view.request(request)
+        try:
+            preview = previews.get_nowait()
+        except Empty:
+            pass
+        else:
+            if not closing:
+                current = view.reply(preview)
         try:
             outcome = results.get_nowait()
         except Empty:
             if not closing and not cancel.is_set():
-                if processing.is_set():
+                if current is not None:
+                    status.set("Micrófono cerrado · Preparando audio…")
+                elif processing.is_set():
                     status.set("Micrófono cerrado · Procesando petición…")
                 elif opened.is_set() and not release.is_set():
                     status.set("Escuchando…")
@@ -119,23 +130,32 @@ def show_ptt(
             root.destroy()
         else:
             status.set("Micrófono cerrado")
+            if current is not None and not isinstance(outcome, SpokenReply):
+                view.audio_state(current, "Audio no disponible")
             if isinstance(outcome, VoiceError):
-                show_result(str(outcome))
+                view.reply(str(outcome), audio=False)
             elif isinstance(outcome, Exception):
-                show_result(f"Fallo del motor de voz ({type(outcome).__name__}).")
+                view.reply(
+                    f"Fallo del motor de voz ({type(outcome).__name__}).", audio=False
+                )
             elif outcome is None:
-                show_result("Captura cancelada.")
+                view.reply("Captura cancelada.", audio=False)
             elif isinstance(outcome, SpokenReply):
-                show_result(outcome.text)
+                message = current or view.reply(outcome.text)
+                if outcome.play is None:
+                    view.audio_state(message, "Audio no disponible")
+                else:
+                    offer_playback(message, outcome.play)
                 if outcome.close:
                     close()
             else:
-                show_result(outcome or "No he detectado voz.")
+                view.reply(outcome or "No he detectado voz.", audio=False)
             wait_for_wake()
 
     def begin(automatic: WakeMode | None = None) -> None:
-        nonlocal busy, release, automatic_capture
+        nonlocal busy, release, automatic_capture, current
         busy = True
+        current = None
         automatic_capture = automatic is not None
         release = Event()
         cancel.clear()
@@ -144,7 +164,6 @@ def show_ptt(
         status.set(
             "Activación detectada…" if automatic_capture else "Abriendo el micrófono…"
         )
-        show_result("")
         Thread(target=run, args=(automatic,), name="mole-voice").start()
         if not automatic_capture:
             root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
@@ -176,7 +195,7 @@ def show_ptt(
         root.after(30, poll_wake)
 
     def poll_wake() -> None:
-        nonlocal waking
+        nonlocal waking, queued_playback
         stop = waking
         if stop is None:
             return
@@ -191,15 +210,20 @@ def show_ptt(
         waking = None
         if closing:
             root.destroy()
+        elif queued_playback is not None:
+            message, play = queued_playback
+            queued_playback = None
+            begin_playback(message, play)
         elif held is not None:
             begin()
         elif not stop.is_set() and isinstance(detected, Exception):
             disarm()
             status.set("Micrófono cerrado")
-            show_result(
+            view.reply(
                 str(detected)
                 if isinstance(detected, VoiceError)
-                else "Falló la activación por voz."
+                else "Falló la activación por voz.",
+                audio=False,
             )
         elif not stop.is_set() and detected is True and armed and wake is not None:
             begin(wake)
@@ -210,7 +234,7 @@ def show_ptt(
     def disarm() -> None:
         nonlocal armed
         armed = False
-        wake_label.set("Reanudar «Oye, Mole»")
+        view.wake_label.set("Reanudar «Oye, Mole»")
         if waking is not None:
             waking.set()
             status.set("Cerrando el micrófono…")
@@ -224,15 +248,66 @@ def show_ptt(
             disarm()
         elif not closing:
             armed = True
-            wake_label.set("Pausar «Oye, Mole»")
+            view.wake_label.set("Pausar «Oye, Mole»")
             wait_for_wake()
 
-    if wake is not None:
-        toggle = tk.Button(root, textvariable=wake_label, command=toggle_wake)
-        toggle.pack(fill="x", pady=(8, 0))
-        toggle.bind("<KeyPress-space>", lambda _: press("space"))
-        toggle.bind("<KeyRelease-space>", lambda _: stop("space"))
-        toggle.bind("<Return>", lambda _: toggle_wake())
+    if view.wake_button is not None:
+        view.wake_button.configure(command=toggle_wake)
+
+    def offer_playback(message: Message, play: Callable[[], None]) -> None:
+        view.audio_state(
+            message, "▶  Reproducir audio", lambda: request_playback(message, play)
+        )
+
+    def request_playback(message: Message, play: Callable[[], None]) -> None:
+        nonlocal queued_playback, busy
+        if busy or closing or held is not None:
+            return
+        busy = True
+        if waking is not None:
+            # Only start the output after the wake worker has closed its input stream.
+            queued_playback = (message, play)
+            waking.set()
+            status.set("Cerrando el micrófono…")
+        else:
+            begin_playback(message, play)
+
+    def begin_playback(message: Message, play: Callable[[], None]) -> None:
+        status.set("Micrófono cerrado · Reproduciendo")
+        view.audio_state(message, "Reproduciendo…")
+
+        def run_playback() -> None:
+            try:
+                with (
+                    recorder.turn() if recorder is not None else nullcontext(),
+                    phase(Phase.PLAYBACK),
+                ):
+                    play()
+            except Exception:  # noqa: BLE001
+                playback_results.put(False)
+            else:
+                playback_results.put(True)
+
+        def poll_playback() -> None:
+            nonlocal busy
+            try:
+                played = playback_results.get_nowait()
+            except Empty:
+                root.after(30, poll_playback)
+                return
+            busy = False
+            if closing:
+                root.destroy()
+                return
+            status.set("Micrófono cerrado")
+            if played:
+                offer_playback(message, play)
+            else:
+                view.audio_state(message, "Audio no disponible")
+            wait_for_wake()
+
+        Thread(target=run_playback, args=(), name="mole-playback").start()
+        root.after(30, poll_playback)
 
     def press(source: str) -> str:
         nonlocal held
@@ -287,12 +362,17 @@ def show_ptt(
         else:
             root.destroy()
 
-    root.bind("<KeyPress-space>", lambda _: press("space"))
+    def space(event: tk.Event) -> str | None:
+        if isinstance(event.widget, tk.Button) and event.widget is not button:
+            return None
+        return press("space")
+
+    root.bind("<KeyPress-space>", space)
     root.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<KeyPress-space>", lambda _: press("space"))
     button.bind("<KeyRelease-space>", lambda _: stop("space"))
-    result.bind("<KeyPress-space>", lambda _: press("space"))
-    result.bind("<KeyRelease-space>", lambda _: stop("space"))
+    view.transcript.bind("<KeyPress-space>", lambda _: press("space"))
+    view.transcript.bind("<KeyRelease-space>", lambda _: stop("space"))
     button.bind("<ButtonPress-1>", lambda _: press("mouse"))
     button.bind("<ButtonRelease-1>", lambda _: stop("mouse"))
     root.bind("<FocusOut>", focus_changed)

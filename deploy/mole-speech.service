@@ -1,0 +1,36 @@
+[Unit]
+Description=M.O.L.E. private Chatterbox speech service
+After=network.target
+
+[Service]
+User=mole-speech
+Group=mole-speech
+WorkingDirectory=/opt/mole-speech
+LoadCredential=api-token:/etc/mole-api/api-token
+Environment=PYTHONPATH=/opt/mole-speech/upstream/chatterbox/src
+Environment=MOLE_SPEECH_MODELS=/opt/mole-speech/models
+Environment=HF_HUB_OFFLINE=1
+Environment=OMP_NUM_THREADS=2
+Environment=MKL_NUM_THREADS=2
+Environment=TQDM_DISABLE=1
+Environment=NUMBA_CACHE_DIR=/var/cache/mole-speech
+Environment=HOME=/var/cache/mole-speech
+CacheDirectory=mole-speech
+ExecStart=/opt/mole-speech/.venv/bin/python -m uvicorn speech_api:create_app --factory --host 127.0.0.1 --port 18891 --no-access-log --limit-concurrency 8
+Restart=on-failure
+RestartSec=5
+MemoryMax=5000M
+MemorySwapMax=0
+CPUQuota=200%
+CPUAffinity=0 1
+Nice=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

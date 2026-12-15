@@ -131,8 +131,14 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 With the SSH alias `vps-codex` available, the normal launcher connects to the
 VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-talk.
 The window shows the Spanish summary, source files and the route chosen by
-FastAPI. It can use OpenClaw or its direct Groq fallback. Local commands
-continue to run on Windows.
+FastAPI. It can use OpenClaw or its direct Groq fallback. The summary is read
+aloud on demand when the VPS speech service is connected. The conversation
+window displays Markdown and keeps each request and reply in the current
+session. The normal launcher uses the local bank for known replies. For a notes
+request, M.O.L.E. plays the waiting cue before fetching the summary. Press
+**Reproducir audio** on a reply when it is ready.
+See the [dynamic speech specification](specs/016-dynamic-speech/spec.md).
+Local commands continue to run on Windows.
 
 ```powershell
 .\scripts\talk-vps.ps1 -Check

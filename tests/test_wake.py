@@ -263,13 +263,8 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
     workers: list[Callable[[], None]] = []
     bindings: dict[str, Callable[[object], None]] = {}
     protocols: dict[str, Callable[[], None]] = {}
-    buttons: list[Mock] = []
+    view = Mock()
     calls: list[str] = []
-
-    def button(*_: object, **kwargs: object) -> Mock:
-        widget = Mock(**kwargs)
-        buttons.append(widget)
-        return widget
 
     def submit_thread(
         *, target: Callable[..., None], args: tuple[object, ...], name: str
@@ -287,10 +282,10 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         calls.append("command captured")
         return b"wav"
 
-    def play_reply(_: str) -> SpokenReply:
+    def play_reply(transcript, report=None) -> SpokenReply:
         assert not workers
-        calls.append("reply played")
-        return SpokenReply("Hola")
+        calls.append("reply ready")
+        return SpokenReply("Hola", play=lambda: calls.append("reply played"))
 
     def exercise_window() -> None:
         idle.pop(0)()  # The window arms without clicking any control.
@@ -301,16 +296,26 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         timers.pop(0)()
         workers.pop(0)()
         timers.pop(0)()
-        assert calls == ["wake closed", "command captured", "reply played"]
-        assert len(workers) == 1  # Rearmed after playback while still unfocused.
+        assert calls == ["wake closed", "command captured", "reply ready"]
+        assert len(workers) == 1  # No automatic playback, wake is rearmed.
 
-        buttons[1].command()
+        view.audio_state.call_args.args[2]()
+        assert calls[-1] == "reply ready"
+        workers.pop(0)()
+        timers.pop(0)()
+        assert calls[-1] == "paused"
+        workers.pop(0)()
+        timers.pop(0)()
+        assert calls[-1] == "reply played"
+        assert len(workers) == 1
+
+        view.wake_button.configure.call_args.kwargs["command"]()
         workers.pop(0)()
         timers.pop(0)()
         assert calls[-1] == "paused"
         assert not workers
 
-        buttons[1].command()
+        view.wake_button.configure.call_args.kwargs["command"]()
         assert len(workers) == 1
         protocols["WM_DELETE_WINDOW"]()
         workers.pop(0)()
@@ -319,10 +324,7 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         root.destroy.assert_called_once_with()
 
     monkeypatch.setattr(ptt.tk, "Tk", lambda: root)
-    monkeypatch.setattr(ptt.tk, "Button", button)
-    monkeypatch.setattr(ptt.tk, "Label", Mock())
-    monkeypatch.setattr(ptt.tk, "StringVar", Mock())
-    monkeypatch.setattr(ptt, "ScrolledText", Mock())
+    monkeypatch.setattr(ptt, "ChatWindow", Mock(return_value=view))
     monkeypatch.setattr(ptt, "Thread", submit_thread)
     root.bind.side_effect = bindings.__setitem__
     root.protocol.side_effect = protocols.__setitem__

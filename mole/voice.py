@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Event
+from typing import Protocol
 
 from .telemetry import Outcome, Phase, finish_as, phase
 
@@ -19,6 +20,13 @@ class SpokenReply:
 
     text: str
     close: bool = False
+    play: Callable[[], None] | None = None
+
+
+class VoiceResponder(Protocol):
+    def __call__(
+        self, transcript: str, report: Callable[[str], None] | None = None
+    ) -> SpokenReply: ...
 
 
 def voice_turn(
