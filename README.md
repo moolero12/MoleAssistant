@@ -135,9 +135,10 @@ VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-t
 The window shows the Spanish summary, source files and the route chosen by
 FastAPI. It can use OpenClaw or its direct Groq fallback. The conversation
 window displays the Markdown first. Pocket TTS on the VPS then streams the
-summary in Mole's voice while Windows plays the incoming audio. Use **Detener
-audio** to stop and **Reproducir audio** to hear the reply again. The local
-bank is available for known replies. For notes, M.O.L.E. plays the waiting cue
+summary in Mole's voice while Windows plays the incoming audio. Replies from
+the local bank, including «Hola», also play automatically after the text.
+Use **Detener audio** to stop and **Reproducir audio** to hear the reply again.
+For notes, M.O.L.E. plays the waiting cue
 before fetching the summary.
 Use **Pantalla completa** or **F11** to fill the display. Press **Esc**
 to return to the window.

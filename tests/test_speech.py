@@ -191,7 +191,7 @@ def test_stream_publishes_text_then_starts_playback_with_only_part_of_the_pcm(
         tmp_path,
         None,
         report=actions.report,
-        manual_playback=True,
+        defer_playback=True,
         stream=FastApiSpeech("test-token").play_stream,
     )
     assert actions.mock_calls == [call.report("**Resumen**")]
@@ -228,3 +228,46 @@ def test_cancel_stream_during_playback_closes_http_without_consuming_the_reply(
     assert response.read.call_count == 3
     output.abort.assert_called_once()
     http.open.return_value.__exit__.assert_called_once()
+
+
+def test_greeting_prepares_the_local_clip_and_can_stop_during_playback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import wave
+
+    clip = tmp_path / "greeting.hello.wav"
+    with wave.open(str(clip), "wb") as wav:
+        wav.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
+        wav.writeframes(bytes(24_000 * 2))
+    actions = MagicMock()
+    stop = Event()
+    speaker = actions.device.RawOutputStream.return_value.__enter__.return_value
+
+    def write(_: bytes) -> bool:
+        stop.set()
+        return False
+
+    speaker.write.side_effect = write
+    monkeypatch.setattr(
+        "mole.commands.voice_bridge.bank_asset", Mock(return_value=clip)
+    )
+    monkeypatch.setattr(
+        "mole.local_audio.voice_module", Mock(return_value=actions.device)
+    )
+    respond = voice_responder(
+        CommandSession(CommandEngine(Mock())),
+        tmp_path,
+        None,
+        defer_playback=True,
+        stream=actions.remote,
+    )
+
+    reply = respond("Hola", actions.report)
+
+    assert actions.mock_calls == [call.report("Hola. ¿Qué necesitas?")]
+    assert reply.stream is not None
+    reply.stream(stop, actions.ready)
+    speaker.write.assert_called_once()
+    speaker.abort.assert_called_once()
+    actions.ready.assert_called_once()
+    actions.remote.assert_not_called()

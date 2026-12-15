@@ -46,7 +46,7 @@ def show_ptt(
     previews: SimpleQueue[str] = SimpleQueue()
     playback_results: SimpleQueue[bool] = SimpleQueue()
     current: Message | None = None
-    queued_playback: tuple[Message, StreamPlayback, bool] | None = None
+    queued_playback: tuple[Message, StreamPlayback] | None = None
     playback_stop: Event | None = None
     busy = False
     closing = False
@@ -156,16 +156,7 @@ def show_ptt(
                         )
                     )
                     return
-                play_clip = outcome.play
-                if play_clip is None:
-                    view.audio_state(message, "Audio no disponible")
-                else:
-
-                    def play_local(_stop: Event, ready: Callable[[], None]) -> None:
-                        ready()
-                        play_clip()
-
-                    offer_playback(message, play_local, cancellable=False)
+                view.audio_state(message, "Audio no disponible")
                 if outcome.close:
                     close()
             else:
@@ -232,9 +223,9 @@ def show_ptt(
         if closing:
             root.destroy()
         elif queued_playback is not None:
-            message, play, cancellable = queued_playback
+            message, play = queued_playback
             queued_playback = None
-            begin_playback(message, play, cancellable=cancellable)
+            begin_playback(message, play)
         elif held is not None:
             begin()
         elif not stop.is_set() and isinstance(detected, Exception):
@@ -275,36 +266,31 @@ def show_ptt(
     if view.wake_button is not None:
         view.wake_button.configure(command=toggle_wake)
 
-    def offer_playback(
-        message: Message, play: StreamPlayback, *, cancellable: bool
-    ) -> None:
+    def offer_playback(message: Message, play: StreamPlayback) -> None:
         view.audio_state(
             message,
             "Reproducir audio",
-            lambda: request_playback(message, play, cancellable=cancellable),
+            lambda: request_playback(message, play),
         )
 
-    def request_playback(
-        message: Message, play: StreamPlayback, *, cancellable: bool
-    ) -> None:
+    def request_playback(message: Message, play: StreamPlayback) -> None:
         nonlocal queued_playback, busy
         if busy or closing or held is not None:
             return
         busy = True
         if waking is not None:
             # Only start the output after the wake worker has closed its input stream.
-            queued_playback = (message, play, cancellable)
+            queued_playback = (message, play)
             waking.set()
             view.set_status("Cerrando el micrófono…", "working")
         else:
-            begin_playback(message, play, cancellable=cancellable)
+            begin_playback(message, play)
 
     def begin_playback(
         message: Message,
         play: StreamPlayback,
         *,
         close_after: bool = False,
-        cancellable: bool = True,
     ) -> None:
         nonlocal playback_stop
         stop = Event()
@@ -313,10 +299,7 @@ def show_ptt(
         if closing:
             stop.set()
         view.set_status("Micrófono cerrado · Preparando audio…", "working")
-        if cancellable:
-            view.audio_state(message, "Detener audio", stop.set, icon=None)
-        else:
-            view.audio_state(message, "Reproduciendo…")
+        view.audio_state(message, "Detener audio", stop.set, icon=None)
 
         def run_playback() -> None:
             try:
@@ -354,12 +337,12 @@ def show_ptt(
                 return
             view.set_status("Micrófono cerrado")
             if played or stop.is_set():
-                offer_playback(message, play, cancellable=cancellable)
+                offer_playback(message, play)
             else:
                 view.audio_state(
                     message,
                     "Reintentar audio",
-                    lambda: request_playback(message, play, cancellable=cancellable),
+                    lambda: request_playback(message, play),
                 )
             wait_for_wake()
 

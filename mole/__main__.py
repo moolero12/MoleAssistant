@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
                         stream=FastApiSpeech.from_environment().play_stream
                         if args.remote_speech
                         else None,
-                        manual_playback=True,
+                        defer_playback=True,
                     )
                 wake_mode = None
                 if args.wake:
