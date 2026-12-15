@@ -7,9 +7,10 @@
 
 Both generated banks are local assets. Keep the manifests with the WAV files
 when copying them. The SFX manifest records the subscription tier at generation.
-The speech manifest records the engine and reference checksum for Chatterbox
-clips. Keep the authorization for the reference audio with the private deployment
-records. For legacy ElevenLabs banks, retain the download manifest and receipt.
+The Pocket TTS speech manifest records the model revision, configuration and
+reference checksums. Keep the authorization for the reference audio with the
+private deployment records. For older banks, retain their original manifests
+and any applicable receipts.
 
 Play the start cue before opening the microphone and the end cue after closing
 it. This keeps both cues out of the captured command.

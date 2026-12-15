@@ -6,6 +6,7 @@ from pathlib import Path
 
 import chatterbox_bank as bank
 import pytest
+from voice_bank import atomic_write
 
 from mole.assets import bank_asset
 
@@ -37,7 +38,7 @@ def staged_bank(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
         clip.setparams((1, 2, bank.RATE, 0, "NONE", "not compressed"))
         clip.writeframes(b"\x01\x00" * 240)
     audio = buffer.getvalue()
-    bank.atomic_write(output / entry["path"], audio)
+    atomic_write(output / entry["path"], audio)
     manifest = {
         "language": bank.LANGUAGE,
         "voice": {
@@ -55,7 +56,7 @@ def staged_bank(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
             }
         },
     }
-    bank.atomic_write(output / "manifest.json", json.dumps(manifest).encode("utf-8"))
+    atomic_write(output / "manifest.json", json.dumps(manifest).encode("utf-8"))
     return output, clips
 
 
@@ -79,7 +80,7 @@ def test_install_keeps_previous_bank(tmp_path: Path, staged_bank) -> None:
 
 def test_validation_rejects_bad_clip(staged_bank) -> None:
     output, clips = staged_bank
-    bank.atomic_write(output / clips["startup.ready"]["path"], b"bad audio")
+    atomic_write(output / clips["startup.ready"]["path"], b"bad audio")
 
     with pytest.raises(ValueError, match="startup.ready"):
         bank.validate(output, clips)

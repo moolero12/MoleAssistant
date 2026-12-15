@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Literal
 
 from .chat_markdown import markdown_runs
+from .window_chrome import style_title_bar
 
 FONT = "Segoe UI"
 INK = "#E8F0F7"
@@ -111,6 +112,7 @@ class ChatWindow:
             except tk.TclError:
                 pass
         root.title("M.O.L.E. · Asistente de voz")
+        style_title_bar(root, PANEL, INK)
         root.geometry("1160x760")
         root.minsize(760, 520)
         root.configure(bg=SURFACE)
@@ -188,6 +190,11 @@ class ChatWindow:
         self.set_status("Micrófono cerrado")
         root.bind("<F11>", self._fullscreen_key)
         root.bind("<Escape>", self._restore_key)
+        # Ask the window manager to maximize without hiding the window controls.
+        if root.tk.call("tk", "windowingsystem") == "x11":
+            root.attributes("-zoomed", True)
+        else:
+            root.state("zoomed")
 
         exchange = tk.Frame(main, bg=SURFACE)
         exchange.grid(row=1, column=0, sticky="nsew", padx=(26, 17), pady=19)

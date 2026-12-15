@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Check,
     [switch]$Wake = $true,
     [switch]$NoWake,
@@ -42,18 +42,31 @@ function Open-SshForward([int]$Port) {
     }
 }
 
+function Test-LangfuseReverseForward {
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $ssh @options vps-codex 'curl -fsS --noproxy 127.0.0.1 --max-time 2 http://127.0.0.1:13001/api/public/health >/dev/null 2>&1'
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Open-LangfuseReverseForward {
-    # FastAPI reaches the PC instance through a loopback-only port on the VPS.
+    # Another M.O.L.E. session may already provide this loopback route.
+    # Only return processes started here so cleanup never stops a shared tunnel.
+    if (Test-LangfuseReverseForward) { return }
+
     $tunnelArguments = $options + @('-o', 'ExitOnForwardFailure=yes', '-N', '-R',
         '127.0.0.1:13001:127.0.0.1:13000', 'vps-codex')
     $tunnel = Start-Process -FilePath $ssh -ArgumentList $tunnelArguments -WindowStyle Hidden -PassThru
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
     try {
-        for ($attempt = 0; $attempt -lt 4; $attempt++) {
+        do {
             if ($tunnel.HasExited) { break }
-            & $ssh @options vps-codex 'curl -fsS --noproxy 127.0.0.1 --max-time 2 http://127.0.0.1:13001/api/public/health >/dev/null 2>&1'
-            if ($LASTEXITCODE -eq 0 -and -not $tunnel.HasExited) { return $tunnel }
+            if (Test-LangfuseReverseForward) {
+                if (-not $tunnel.HasExited) { return $tunnel }
+                return
+            }
             Start-Sleep -Milliseconds 250
-        }
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if ($tunnel.HasExited -and (Test-LangfuseReverseForward)) { return }
         throw 'El VPS no pudo llegar a Langfuse en el PC.'
     } catch {
         if (-not $tunnel.HasExited) {

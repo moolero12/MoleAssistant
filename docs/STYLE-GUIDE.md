@@ -12,6 +12,9 @@ Update this guide and the view together whenever a shared style changes.
 
 ## Colour
 
+On Windows 11 the native title bar uses the panel colour and main text colour.
+Windows draws the standard window controls.
+
 | Role | Token | Value | Use |
 | --- | --- | --- | --- |
 | Canvas | `SURFACE` | `#101926` | Transcript and scroll track |
@@ -66,6 +69,9 @@ Keep the product name as **M.O.L.E.**
 | Status and keyboard hints | Segoe UI Regular | 10 | 10 |
 
 ## Layout and spacing
+
+The window starts maximized with its native title bar and controls visible.
+The dimensions below apply to the restored window.
 
 - The normal window opens at **1160 × 760** and supports resizing down to
   **760 × 520**. Geometry values are Tk screen units.
