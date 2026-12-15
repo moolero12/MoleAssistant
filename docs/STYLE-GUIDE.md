@@ -12,6 +12,9 @@ Update this guide and the view together whenever a shared style changes.
 
 ## Colour
 
+On Windows 11 the native title bar uses the panel colour and main text colour.
+Windows draws the standard window controls.
+
 | Role | Token | Value | Use |
 | --- | --- | --- | --- |
 | Canvas | `SURFACE` | `#101926` | Transcript and scroll track |
