@@ -1,5 +1,8 @@
 # Desktop identity and full-screen presentation
 
+See the [desktop style guide](../../docs/STYLE-GUIDE.md) for design rules and the
+implemented palette, typography and icons.
+
 - **FR-001** Give the conversation window an original visual identity for a
   voice assistant. Keep the primary voice control and the transcript legible
   from a presentation display and at the supported minimum window size.
