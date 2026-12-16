@@ -1,9 +1,11 @@
 import json
-from datetime import UTC, datetime, timedelta
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta, timezone
 from email.message import Message
 from unittest.mock import Mock, call
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 
@@ -17,8 +19,14 @@ from deploy.calendar_service import (
     GoogleCalendar,
     Listing,
     NewEvent,
+    daily_listing,
 )
+from mole.commands.calendar import FastApiCalendar
+from mole.commands.calendar_intents import calendar_intent
+from mole.commands.contracts import CalendarAnswer, ClarificationAnswer
 from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.intents import normalize
+from mole.telemetry import LangfuseSink, Recorder, TraceRecord
 
 
 def model_output(decision: dict) -> dict:
@@ -28,6 +36,51 @@ def model_output(decision: dict) -> dict:
             {"content": [{"type": "output_text", "text": json.dumps(decision)}]},
         ],
     }
+
+
+@pytest.mark.parametrize(
+    ("demo", "kind", "question", "expected"),
+    [
+        (True, "voice", "¿Qué tengo mañana?", True),
+        (False, "voice", "¿Qué tengo mañana?", False),
+        (True, "telegram", "¿Qué tengo mañana?", False),
+        (True, "voice", "¿Qué tengo mañana con Persona Privada?", False),
+        (True, "voice", "¿Qué tengo mañana? Evento único", False),
+    ],
+)
+def test_calendar_demo_projects_only_a_daily_read(
+    monkeypatch, demo, kind, question, expected
+) -> None:
+    calendar = FastApiCalendar("unused")
+    answer = CalendarAnswer(
+        text=(
+            "Agenda del 17/12/2026.\n\n- 09:30 · Título privado\n"
+            "- 16:00 · Datos privados\nHay más eventos en ese periodo."
+        )
+    )
+    monkeypatch.setattr(calendar, "_post", Mock(return_value=answer))
+    client = Mock()
+    sdk = Mock()
+    sdk.propagate_attributes.return_value = nullcontext()
+    records: list[TraceRecord] = []
+    sink = LangfuseSink(sdk, client, calendar_demo=demo)
+    with Recorder(records.append, langfuse=sink, kind=kind).turn():
+        assert calendar.prepare(question, create=False, answers=[]) == answer
+    root = client.start_observation.return_value
+    if expected:
+        root.start_observation.assert_called_once_with(
+            name="mole.calendar.demo_exchange", input=question
+        )
+        projection = root.start_observation.return_value.update.call_args.kwargs
+        assert projection["output"] == {
+            "fecha": "17/12/2026",
+            "eventos_mostrados": 2,
+            "hay_mas_eventos": True,
+        }
+    else:
+        root.start_observation.assert_not_called()
+    assert "privad" not in str(client.mock_calls).lower()
+    assert question not in json.dumps(records, ensure_ascii=False)
 
 
 def event_decision() -> dict:
@@ -63,15 +116,131 @@ def test_openclaw_cannot_turn_a_calendar_read_into_a_write():
     decide = Mock(return_value=model_output(event_decision()))
     service = CalendarService(google, decide, UTC)
     with pytest.raises(CalendarFailure):
-        service.prepare("¿Qué tengo mañana?", False)
+        service.prepare("¿Qué tengo esta semana?", False)
     google.insert.assert_not_called()
     google.list.assert_not_called()
+
+
+@pytest.mark.parametrize("provider_error", [True, False])
+def test_calendar_read_uses_backup_when_openclaw_fails_or_returns_the_wrong_action(
+    provider_error: bool,
+) -> None:
+    event = event_decision()
+    google = Mock()
+    google.list.return_value = "Agenda de prueba."
+    primary = (
+        Mock(side_effect=CalendarFailure("OpenClaw is unavailable"))
+        if provider_error
+        else Mock(return_value=model_output(event))
+    )
+    list_decision = {key: event[key] for key in ("start", "end")} | {"kind": "list"}
+    backup = Mock(return_value=model_output(list_decision))
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("¿Qué tengo esta semana?", False) == {
+        "text": "Agenda de prueba.",
+        "draft": None,
+    }
+    backup.assert_called_once_with(primary.call_args.args[0])
+    google.list.assert_called_once()
+    google.insert.assert_not_called()
+    google.delete.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("¿Qué tengo mañana?", 29),
+        ("Mírame la agenda de mañana en Google Calendar", 29),
+        ("¿Qué tengo programado en mi calendario mañana?", 29),
+        ("Mañana, ¿qué tengo?", 29),
+        ("Dime qué tengo hoy", 28),
+        ("¿Qué citas tengo pasado mañana?", 30),
+    ],
+)
+def test_daily_agenda_uses_midnight_boundaries_in_the_calendar_zone(
+    text: str, day: int
+):
+    madrid = timezone(timedelta(hours=1))
+    now = datetime(2026, 3, 28, 19, 30, tzinfo=madrid)
+    window = daily_listing(text, now)
+    assert window is not None
+    assert window.start == datetime(2026, 3, day, tzinfo=madrid)
+    assert window.end == datetime(2026, 3, day + 1, tzinfo=madrid)
+
+
+def test_daily_agenda_uses_both_local_midnights_on_the_dst_change():
+    try:
+        madrid = ZoneInfo("Europe/Madrid")
+    except ZoneInfoNotFoundError:
+        pytest.skip("System timezone database is unavailable on this host")
+    window = daily_listing(
+        "¿Qué tengo mañana?", datetime(2026, 3, 28, 19, 30, tzinfo=madrid)
+    )
+    assert window is not None
+    assert window.start == datetime(2026, 3, 29, tzinfo=madrid)
+    assert window.end == datetime(2026, 3, 30, tzinfo=madrid)
+    assert window.end.astimezone(UTC) - window.start.astimezone(UTC) == timedelta(
+        hours=23
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "¿Qué tengo de mañana al viernes?",
+        "¿Qué tengo mañana por la tarde?",
+        "¿Qué tengo esta semana?",
+    ],
+)
+def test_daily_shortcut_does_not_override_a_more_specific_range(text: str):
+    assert daily_listing(text, datetime.now(UTC)) is None
+
+
+def test_tomorrows_agenda_bypasses_both_models():
+    google, primary, backup = Mock(), Mock(), Mock()
+    google.list.return_value = "Agenda de mañana."
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("¿Qué tengo mañana?", False)["text"] == "Agenda de mañana."
+    primary.assert_not_called()
+    backup.assert_not_called()
+    bounds = google.list.call_args.args[1]
+    assert bounds.end - bounds.start == timedelta(days=1)
+
+
+def test_day_first_agenda_routes_without_mistaking_an_unrelated_topic():
+    text = "Mañana, ¿qué tengo en mi calendario?"
+    result = calendar_intent(normalize(text), text)
+    assert result is not None and result.name == "list_calendar_events"
+    text = "Mañana, ¿qué hay de noticias?"
+    assert calendar_intent(normalize(text), text) is None
+
+
+def test_backup_can_only_prepare_an_event_pending_confirmation() -> None:
+    google = Mock()
+    primary = Mock(return_value={"status": "incomplete"})
+    backup = Mock(return_value=model_output(event_decision()))
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("Agenda Ensayo mañana", True)["draft"]
+    google.insert.assert_not_called()
+
+
+def test_calendar_skips_backup_when_openclaw_answers():
+    google = Mock()
+    primary = Mock(
+        return_value=model_output({"kind": "clarify", "question": "¿Qué título?"})
+    )
+    backup = Mock()
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("Agenda un evento mañana", True)["clarify"] is True
+    backup.assert_not_called()
 
 
 def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
     presenter = Mock()
     identifier = "a" * 32
-    presenter.prepare.return_value = ("Ensayo mañana a las diez.", identifier)
+    presenter.prepare.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft=identifier
+    )
     presenter.confirm.return_value = "He guardado el evento."
     desktop = Mock()
     engine = CommandEngine(desktop, calendar=presenter)
@@ -82,7 +251,7 @@ def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
     presenter.prepare.assert_not_called()
     assert session.handle("Crea un evento para mañana: Ensayo.").status == "confirm"
     presenter.prepare.assert_called_once_with(
-        "Crea un evento para mañana: Ensayo.", create=True
+        "Crea un evento para mañana: Ensayo.", create=True, answers=[]
     )
     presenter.confirm.assert_not_called()
     session.handle("Cancela")
@@ -98,11 +267,13 @@ def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
 
 def test_calendar_agenda_and_direct_tool_cannot_apply_draft():
     presenter = Mock()
-    presenter.prepare.return_value = ("Tienes un ensayo mañana.", None)
+    presenter.prepare.return_value = CalendarAnswer(text="Tienes un ensayo mañana.")
     engine = CommandEngine(Mock(), calendar=presenter)
     session = CommandSession(engine)
     assert session.handle("¿Qué tengo mañana?").text == "Tienes un ensayo mañana."
-    assert presenter.prepare.call_args == call("¿Qué tengo mañana?", create=False)
+    assert presenter.prepare.call_args == call(
+        "¿Qué tengo mañana?", create=False, answers=[]
+    )
     direct = next(
         tool for tool in engine.tools() if tool.name == "confirm_calendar_event"
     )
@@ -195,7 +366,9 @@ def test_expired_cancellation_never_writes(monkeypatch):
 @pytest.mark.parametrize("answer", ["Cancela", "", "Abre la calculadora"])
 def test_automatic_confirmation_dismisses_without_executing_unrelated_speech(answer):
     calendar = Mock()
-    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", "a" * 32)
+    calendar.prepare_cancel.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft="a" * 32
+    )
     desktop = Mock()
     session = CommandSession(CommandEngine(desktop, calendar=calendar))
     assert session.handle("Cancela el evento Ensayo de mañana").status == "confirm"
@@ -208,12 +381,57 @@ def test_automatic_confirmation_dismisses_without_executing_unrelated_speech(ans
 def test_spoken_yes_uses_the_pending_calendar_draft():
     calendar = Mock()
     draft = "a" * 32
-    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", draft)
+    calendar.prepare_cancel.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft=draft
+    )
     calendar.confirm.return_value = "He borrado Ensayo."
     session = CommandSession(CommandEngine(Mock(), calendar=calendar))
     assert session.handle("Borra la cita Ensayo de mañana").status == "confirm"
     assert session.handle("Sí", confirmation_only=True).text == "He borrado Ensayo."
     calendar.confirm.assert_called_once_with(draft)
+
+
+def test_calendar_clarification_keeps_date_and_only_confirms_after_preview():
+    calendar = Mock()
+    draft = "a" * 32
+    title_question = "¿Qué título quieres ponerle al evento?"
+    calendar.prepare.side_effect = [
+        CalendarAnswer(text=title_question, clarify=True),
+        CalendarAnswer(text="Ensayo mañana a las diez.", draft=draft),
+    ]
+    session = CommandSession(CommandEngine(Mock(), calendar=calendar))
+    original = "Agenda un evento mañana a las diez"
+    assert session.handle(original).status == "clarify"
+    assert session.handle("Ensayo", confirmation_only=True).status == "confirm"
+    calendar.prepare.assert_called_with(
+        original,
+        create=True,
+        answers=[ClarificationAnswer(question=title_question, answer="Ensayo")],
+    )
+    calendar.confirm.assert_not_called()
+    session.handle("Sí", confirmation_only=True)
+    calendar.confirm.assert_called_once_with(draft)
+
+
+def test_server_asks_for_missing_title_and_combines_the_original_request_with_the_reply():
+    decide = Mock(
+        side_effect=[
+            model_output(event_decision() | {"title": "Evento"}),
+            model_output(event_decision()),
+        ]
+    )
+    google = Mock()
+    service = CalendarService(google, decide, UTC)
+    original = "Agenda un evento mañana a las diez"
+    prompt = service.prepare(original, True)
+    assert prompt["clarify"] is True
+    assert prompt["draft"] is None
+    answer = {"question": str(prompt["text"]), "answer": "Ensayo"}
+    assert service.prepare(original, True, [answer])["draft"]
+    model_input = json.loads(decide.call_args.args[0]["input"])
+    assert model_input["texto"] == original
+    assert model_input["aclaraciones"] == [answer]
+    google.insert.assert_not_called()
 
 
 @pytest.mark.parametrize(

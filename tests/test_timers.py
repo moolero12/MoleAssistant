@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.intents import normalize
 from mole.commands.timer_intents import duration_seconds
 from mole.timers import Timers, countdown
 
@@ -25,6 +26,23 @@ from mole.timers import Timers, countdown
 )
 def test_timer_duration(text: str, seconds: int) -> None:
     assert duration_seconds(text) == seconds
+
+
+@pytest.mark.parametrize(
+    ("text", "seconds"),
+    [
+        ("1,5 horas", 5400),
+        ("2.5 minutos", 150),
+        ("1 h 30 min", 5400),
+        ("dos coma cero cinco minutos", 123),
+        ("1.000 segundos", 1000),
+        ("una hora y cuarto", 4500),
+        ("-2 minutos", 0),
+        ("0,5 segundos", 0),
+    ],
+)
+def test_dictated_numbers_keep_the_exact_duration(text: str, seconds: int) -> None:
+    assert duration_seconds(normalize(text)) == seconds
 
 
 def test_timers_start_query_cancel_and_expire_once() -> None:
@@ -52,6 +70,19 @@ def test_timers_start_query_cancel_and_expire_once() -> None:
     assert timers.poll() == ((), (1,))
     assert timers.poll() == ((), ())
     assert not desktop.mock_calls
+
+
+def test_timer_questions_listen_for_duration_and_selection() -> None:
+    timers = Timers(lambda: 100.0)
+    session = CommandSession(CommandEngine(Mock(), timers=timers))
+    assert session.handle("Pon un temporizador").status == "clarify"
+    assert session.handle("un minuto y medio", confirmation_only=True).status == "ok"
+    assert timers.active() == ((1, 90),)
+    session.handle("Pon un temporizador de dos minutos")
+    assert session.handle("Cancela el temporizador").status == "clarify"
+    assert session.handle("el segundo", confirmation_only=True).status == "clarify"
+    assert session.handle("el dos", confirmation_only=True).status == "ok"
+    assert timers.active() == ((1, 90),)
 
 
 def test_timer_validation_limits_and_confirmation_routing() -> None:

@@ -1,0 +1,36 @@
+name: mole-api-container
+services:
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    ports:
+      - "127.0.0.1:${MOLE_API_PORT:-18890}:18890"
+    environment:
+      CREDENTIALS_DIRECTORY: /run/mole
+      MOLE_GOOGLE_CREDENTIAL: /run/mole/google.json
+      MOLE_DAILY_GROQ_CALLS: ${MOLE_DAILY_GROQ_CALLS:-60}
+      MOLE_DAILY_OPENCLAW_CALLS: ${MOLE_DAILY_OPENCLAW_CALLS:-40}
+      MOLE_DAILY_WEB_SEARCH_CALLS: ${MOLE_DAILY_WEB_SEARCH_CALLS:-30}
+    volumes:
+      - type: bind
+        source: ${MOLE_API_CREDENTIALS:-./.mole/fastapi-dev/credentials}
+        target: /run/mole
+        read_only: true
+        bind:
+          create_host_path: false
+      - usage:/var/lib/mole-api
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    pids_limit: 64
+    mem_limit: 300m
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:18890/salud', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  usage:

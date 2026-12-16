@@ -147,7 +147,7 @@ class ChatWindow:
         wordmark = label(identity, "M.O.L.E.", size=26, bold=True, bg=RAIL)
         wordmark.configure(font=("Bahnschrift", 26, "bold"))
         wordmark.pack(anchor="w")
-        label(identity, "Asistente de voz", size=10, bg=RAIL, fg=MUTED).pack(
+        label(identity, "Asistente de voz con IA", size=10, bg=RAIL, fg=MUTED).pack(
             anchor="w", pady=(px(3), 0)
         )
 

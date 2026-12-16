@@ -24,6 +24,7 @@ class SpokenReply:
     stream: StreamPlayback | None = None
     confirmation: bool = False
     approval_required: bool = False
+    traceparent: str | None = None
 
 
 class VoiceResponder(Protocol):

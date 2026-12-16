@@ -5,7 +5,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -35,23 +35,23 @@ def test_vps_exporter_uses_private_reverse_forward(
     )
     imports = Mock()
     monkeypatch.setattr(api_observability, "import_module", imports)
-    api_observability._client.cache_clear()
+    api_observability.service_client.cache_clear()
     try:
-        assert api_observability._client() is not None
+        assert api_observability.service_client() is not None
         imports.return_value.Langfuse.assert_called_once()
         assert (
             imports.return_value.Langfuse.call_args.kwargs["base_url"]
             == "http://127.0.0.1:13001"
         )
-        api_observability._client.cache_clear()
+        api_observability.service_client.cache_clear()
         imports.reset_mock()
         credential.write_text(
             keys + "LANGFUSE_BASE_URL=https://example.test\n", encoding="utf-8"
         )
-        assert api_observability._client() is None
+        assert api_observability.service_client() is None
         imports.assert_not_called()
     finally:
-        api_observability._client.cache_clear()
+        api_observability.service_client.cache_clear()
 
 
 def test_local_log_uses_stable_session_unique_runs_and_allowlisted_metadata(
@@ -175,6 +175,8 @@ def test_export_sends_the_same_projection_without_inputs_or_outputs() -> None:
         kind="console",
         model="C:/private/custom-model",
     )
+    child = span.start_observation.return_value
+    child.id = "abcd0123456789ef"
     with recorder.turn(), phase(Phase.INTENT) as mark:
         mark.outcome = Outcome.UNKNOWN
         traceparent = telemetry.active_traceparent()
@@ -182,7 +184,8 @@ def test_export_sends_the_same_projection_without_inputs_or_outputs() -> None:
     assert payload["name"] == "mole.turn"
     metadata = span.update.call_args.kwargs["metadata"]
     assert payload["trace_context"] == {"trace_id": metadata["run_id"]}
-    assert traceparent == f"00-{metadata['run_id']}-{span.id}-01"
+    assert traceparent == f"00-{metadata['run_id']}-{child.id}-01"
+    child.end.assert_called_once_with()
     assert telemetry.active_traceparent() is None
     assert metadata["model"] is None
     assert metadata["phases"][0]["status"] == "unknown"
@@ -194,7 +197,7 @@ def test_vps_observations_keep_authenticated_trace_context_and_only_numeric_usag
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = Mock()
-    monkeypatch.setattr(api_observability, "_client", lambda: client)
+    monkeypatch.setattr(api_observability, "service_client", lambda: client)
     trace_id = "1" * 32
     parent_id = "2" * 16
 
@@ -208,17 +211,22 @@ def test_vps_observations_keep_authenticated_trace_context_and_only_numeric_usag
     with api_observability.observe_request("invalid"):
         assert summarize() == "private summary"
     client.start_observation.assert_not_called()
-    with api_observability.observe_request(f"00-{trace_id}-{parent_id}-01"):
+    with api_observability.observe_request(
+        f"00-{trace_id}-{parent_id}-01", "calendar.list"
+    ):
         assert summarize() == "private summary"
 
     client.start_observation.assert_called_once_with(
-        name="mole.fastapi.notes",
+        name="mole.fastapi.calendar.list",
+        as_type="chain",
         trace_context={"trace_id": trace_id, "parent_span_id": parent_id},
-        metadata={"task": "resumir_notas"},
+        metadata={"task": "calendar.list"},
     )
     root = client.start_observation.return_value
     child = root.start_observation.return_value
-    child.update.assert_called_once_with(metadata={"tokens": {"input": 25}})
+    child.update.assert_has_calls(
+        [call(usage_details={"input": 25}), call(status_message="ok")]
+    )
     child.end.assert_called_once_with()
     root.end.assert_called_once_with()
 
@@ -249,6 +257,36 @@ def test_voice_and_graph_phases_share_a_turn_without_recording_raw_inputs() -> N
     assert "correo" not in json.dumps(trace)
 
 
+def test_vps_trace_marks_a_failed_agent_and_a_successful_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, agent, generation = Mock(), Mock(), Mock()
+    root = client.start_observation.return_value
+    root.start_observation.side_effect = [agent, generation]
+    monkeypatch.setattr(api_observability, "service_client", lambda: client)
+
+    @api_observability.observe_provider("openclaw")
+    def primary() -> None:
+        raise RuntimeError("private provider details")
+
+    @api_observability.observe_provider("groq_directo", model="example-model")
+    def backup() -> None:
+        api_observability.record_usage({"total_tokens": 12})
+
+    with api_observability.observe_request(f"00-{'1' * 32}-{'2' * 16}-01"):
+        with pytest.raises(RuntimeError, match="private provider details"):
+            primary()
+        backup()
+
+    agent.update.assert_called_once_with(level="ERROR", status_message="failed")
+    generation.update.assert_has_calls(
+        [call(usage_details={"total": 12}), call(status_message="ok")]
+    )
+    assert root.start_observation.call_args.kwargs["metadata"]["role"] == "fallback"
+    root.update.assert_called_once_with(status_message="ok")
+    assert "private provider details" not in str(client.mock_calls)
+
+
 @pytest.mark.skipif(find_spec("langfuse") is None, reason="telemetry extra is optional")
 def test_optional_sdk_uses_a_sanitized_in_memory_span(
     monkeypatch: pytest.MonkeyPatch,
@@ -277,10 +315,24 @@ def test_optional_sdk_uses_a_sanitized_in_memory_span(
             Recorder(langfuse=sink, model="base").turn(wake=True),
             phase(Phase.TRANSCRIPTION),
         ):
+            parent = telemetry.active_traceparent()
+        assert parent is not None
+        with (
+            Recorder(langfuse=sink).turn(narration_of=parent),
+            phase(Phase.PLAYBACK),
+            phase(Phase.SYNTHESIS),
+        ):
             pass
         sink.flush()
-        (span,) = exporter.get_finished_spans()
+        step, span, synthesis, playback, narration = exporter.get_finished_spans()
         assert span.name == "mole.turn"
+        assert step.name == "mole.phase.transcription"
+        assert step.parent.span_id == span.context.span_id
+        assert step.context.trace_id == span.context.trace_id
+        assert narration.name == "mole.narration"
+        assert narration.context.trace_id == span.context.trace_id
+        assert narration.parent.span_id == step.context.span_id
+        assert synthesis.parent.span_id == playback.context.span_id
         attributes = dict(span.attributes)
         assert any("transcription" in str(value) for value in attributes.values())
         assert any("wake" in str(value) for value in attributes.values())

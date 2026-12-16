@@ -15,9 +15,22 @@ from pydantic import ValidationError
 from ..telemetry import Outcome, Phase, finish_as, phase
 from ..timers import Timers
 from .calendar_intents import calendar_intent
-from .contracts import Arguments, Calendar, Desktop, DesktopError, Intent, Notes, Reply
+from .contracts import (
+    MAX_CLARIFICATIONS,
+    Arguments,
+    Calendar,
+    Desktop,
+    DesktopError,
+    Intent,
+    Notes,
+    Reply,
+    Research,
+)
+from .help_text import capability_help
 from .intents import CANCEL, CONFIRM, normalize, resolve
+from .interpretation import Classifier, interpret
 from .registry import Capability, desktop_capabilities
+from .research import research_intent
 
 UNKNOWN = Reply(
     "No he entendido el comando. Di «qué puedes hacer» para ver opciones.",
@@ -92,9 +105,14 @@ class CommandEngine:
         notes: Notes | None = None,
         timers: Timers | None = None,
         calendar: Calendar | None = None,
+        research: Research | None = None,
+        classifier: Classifier | None = None,
     ) -> None:
-        self._registry = desktop_capabilities(desktop, notes, timers, calendar=calendar)
+        self._registry = desktop_capabilities(
+            desktop, notes, timers, calendar=calendar, research=research
+        )
         self._allowed = frozenset(self._registry) if allowed is None else allowed
+        self._classifier = classifier
         graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
         graph.add_node("validate", _measured(self._validate, Phase.VALIDATION))
@@ -126,6 +144,25 @@ class CommandEngine:
         intent = state.get("intent") or resolve(state.get("normalized", ""))
         return {"intent": intent} if intent is not None else {"reply": UNKNOWN}
 
+    def select_intent(self, text: str, normalized: str) -> Intent | None:
+        local = (
+            resolve(normalized)
+            or research_intent(text)
+            or calendar_intent(normalized, text)
+        )
+        unsupported_app = local == Intent("open_app", {"app": "unsupported"})
+        if self._classifier is not None and (local is None or unsupported_app):
+            return (
+                interpret(
+                    self._classifier,
+                    text,
+                    normalized,
+                    self._allowed.intersection(self._registry),
+                )
+                or local
+            )
+        return local
+
     def _validate(self, state: Turn) -> Turn:
         intent = state["intent"]
         capability = self._registry.get(intent.name)
@@ -139,7 +176,8 @@ class CommandEngine:
                     "reply": Reply(
                         "Dime una duración de entre un segundo y veinticuatro horas.",
                         "timer.invalid",
-                        "invalid",
+                        "clarify",
+                        follow_up=Intent("complete_timer_duration", {}),
                     )
                 }
             if intent.name == "open_app" and intent.arguments == {"app": "unsupported"}:
@@ -171,12 +209,9 @@ class CommandEngine:
             and state["reply"].status == "ok"
             and self._allowed != frozenset(self._registry)
         ):
-            available = [
-                item.description
-                for name, item in self._registry.items()
-                if name in self._allowed
-            ]
-            return {"reply": Reply(" ".join(available), None)}
+            return {
+                "reply": capability_help(self._allowed.intersection(self._registry))
+            }
         return {"reply": state["reply"]}
 
     @staticmethod
@@ -226,6 +261,7 @@ class CommandEngine:
 class Pending:
     intent: Intent
     expires: float
+    question: str | None = None
 
 
 class CommandSession:
@@ -233,6 +269,14 @@ class CommandSession:
         self._engine = engine
         self._pending: Pending | None = None
         self._lock = Lock()
+
+    def expects_confirmation(self) -> bool:
+        with self._lock:
+            return (
+                self._pending is not None
+                and self._pending.question is None
+                and monotonic() < self._pending.expires
+            )
 
     def handle(
         self,
@@ -246,6 +290,24 @@ class CommandSession:
         with self._lock:
             # Every subsequent turn consumes the previous request, including a failed one.
             pending, self._pending = self._pending, None
+            if pending is not None and pending.question is not None:
+                if monotonic() >= pending.expires:
+                    return Reply(
+                        "La pregunta ha caducado.", "confirmation.expired", "cancelled"
+                    )
+                if normalized in CANCEL or not normalized:
+                    return CANCELLED
+                # Clarification answers never become unrelated commands or approvals.
+                arguments = pending.intent.arguments.copy()
+                previous = arguments.get("answers")
+                arguments["answers"] = [
+                    *(previous if isinstance(previous, list) else []),
+                    {"question": pending.question, "answer": text.strip()},
+                ]
+                turn = self._engine._invoke(
+                    {"intent": Intent(pending.intent.name, arguments)}, context
+                )
+                return self._remember(turn)
             if normalized in CONFIRM | CANCEL:
                 finish_as(Outcome.CANCELLED)
                 if pending is None:
@@ -268,17 +330,29 @@ class CommandSession:
                 )
 
             # Local commands win before a calendar utterance can leave the computer.
-            intent = resolve(normalized) or calendar_intent(normalized, text)
+            intent = self._engine.select_intent(text, normalized)
             turn = self._engine._invoke(
                 {"intent": intent}
                 if intent is not None
                 else {"normalized": normalized},
                 context,
             )
-            reply = turn["reply"]
-            if reply.status == "confirm":
-                self._pending = Pending(
-                    reply.follow_up or turn["intent"],
-                    monotonic() + (90 if reply.follow_up else CONFIRM_SECONDS),
+            return self._remember(turn)
+
+    def _remember(self, turn: Turn) -> Reply:
+        reply = turn["reply"]
+        if reply.status == "confirm":
+            self._pending = Pending(
+                reply.follow_up or turn["intent"],
+                monotonic() + (90 if reply.follow_up else CONFIRM_SECONDS),
+            )
+        elif reply.status == "clarify" and reply.follow_up is not None:
+            answers = reply.follow_up.arguments.get("answers")
+            if isinstance(answers, list) and len(answers) >= MAX_CLARIFICATIONS:
+                return Reply(
+                    "Me faltan datos. Vuelve a pedirlo incluyendo los detalles.",
+                    None,
+                    "invalid",
                 )
-            return reply
+            self._pending = Pending(reply.follow_up, monotonic() + 90, reply.text)
+        return reply

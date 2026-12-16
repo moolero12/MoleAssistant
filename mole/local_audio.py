@@ -1,6 +1,7 @@
 """SoundDevice capture and playback, plus local Faster Whisper recognition."""
 
 import wave
+from array import array
 from collections.abc import Callable, Iterator
 from importlib import import_module
 from io import BytesIO
@@ -80,6 +81,7 @@ def record_wav(
     opened: Event | None = None,
     *,
     seconds: int = MAX_RECORDING_SECONDS,
+    end_after_speech: bool = False,
 ) -> bytes:
     if not 1 <= seconds <= MAX_RECORDING_SECONDS:
         raise VoiceError("La captura debe durar entre 1 y 15 segundos.")
@@ -91,14 +93,27 @@ def record_wav(
         return b""
     full = Event()
     overflowed = False
+    heard_voice = False
+    quiet_frames = 0
 
-    def receive(indata: Any, _frames: int, _timing: Any, status: Any) -> None:
-        nonlocal overflowed
+    def receive(indata: Any, frames: int, _timing: Any, status: Any) -> None:
+        nonlocal overflowed, heard_voice, quiet_frames
         if status.input_overflow:
             overflowed = True
             full.set()
         if not release.is_set() and not full.is_set():
-            pcm.extend(bytes(indata)[: max_bytes - len(pcm)])
+            chunk = bytes(indata)[: max_bytes - len(pcm)]
+            pcm.extend(chunk)
+            if end_after_speech:
+                # End after a quiet pause, but keep the hard time limit for silence/noise.
+                samples = array("h", chunk)[::8]
+                louder = bool(samples) and sum(
+                    value * value for value in samples
+                ) > 400**2 * len(samples)
+                heard_voice |= louder
+                quiet_frames = 0 if louder else quiet_frames + frames
+                if heard_voice and quiet_frames >= rate:
+                    full.set()
             if len(pcm) == max_bytes:
                 full.set()
 
@@ -122,7 +137,7 @@ def record_wav(
         raise VoiceError(f"No se ha podido grabar. {error}") from error
     if overflowed:
         raise VoiceError("El micrófono perdió muestras. Vuelve a intentarlo.")
-    if not pcm:
+    if not pcm or (end_after_speech and not heard_voice):
         return b""
     wav = BytesIO()
     with wave.open(wav, "wb") as writer:
@@ -259,7 +274,7 @@ def provision_model(name: str, models: Path) -> Path:
     return destination
 
 
-def decode_wav(audio: Path | bytes) -> Any:
+def decode_wav(audio: Path | bytes, *, max_seconds: int | None = None) -> Any:
     av = voice_module("av")
     numpy = voice_module("numpy")
     source = str(audio) if isinstance(audio, Path) else BytesIO(audio)
@@ -271,11 +286,14 @@ def decode_wav(audio: Path | bytes) -> Any:
             if not container.streams.audio:
                 raise VoiceError("El WAV no contiene una pista de audio.")
             # Flush buffered samples after decoding the final frame.
-            chunks = [
-                output.to_ndarray()
-                for frame in chain(container.decode(audio=0), (None,))
-                for output in resampler.resample(frame)
-            ]
+            chunks = []
+            total = 0
+            for frame in chain(container.decode(audio=0), (None,)):
+                for output in resampler.resample(frame):
+                    total += output.samples
+                    if max_seconds is not None and total > max_seconds * WHISPER_RATE:
+                        raise VoiceError("La nota de voz supera la duración permitida.")
+                    chunks.append(output.to_ndarray())
     except av.FFmpegError as error:
         raise VoiceError(f"No se ha podido leer el WAV. {error}") from error
     if not chunks:
@@ -283,7 +301,9 @@ def decode_wav(audio: Path | bytes) -> Any:
     return numpy.concatenate(chunks, axis=None, dtype=numpy.float32) / 32768.0
 
 
-def recognizer(path: Path) -> Callable[[Path | bytes], str]:
+def recognizer(
+    path: Path, *, max_seconds: int | None = None
+) -> Callable[[Path | bytes], str]:
     if not model_ready(path):
         raise VoiceError(
             f"Falta el modelo en {path}. Ejecuta `python -m mole model fetch`."
@@ -299,7 +319,11 @@ def recognizer(path: Path) -> Callable[[Path | bytes], str]:
     def transcribe(audio: Path | bytes) -> str:
         try:
             # Faster Whisper 1.2.1's file decoder uses an option removed in PyAV 19.
-            samples = decode_wav(audio)
+            samples = (
+                decode_wav(audio)
+                if max_seconds is None
+                else decode_wav(audio, max_seconds=max_seconds)
+            )
             if not samples.size:
                 return ""
             # Silero removes non-speech before decoding in Spanish.

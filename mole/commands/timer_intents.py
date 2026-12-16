@@ -1,6 +1,7 @@
 """Recognize complete Spanish utterances for the local timer capabilities."""
 
 import re
+from fractions import Fraction
 
 from .contracts import Intent
 
@@ -58,18 +59,20 @@ TENS = {
     )
 }
 UNIT_SECONDS = {"hora": 3600, "minuto": 60, "segundo": 1}
+UNIT_NAMES = {"h": "hora", "min": "minuto", "s": "segundo"}
 START_TIMER = re.compile(
-    r"(?:pon|programa|crea|inicia|activa) (?:un |el )?temporizador"
+    r"(?:pon(?:me|er|es|gas)?|programa(?:r|me)?|crea(?:r|me)?|inicia(?:r)?|activa(?:r)?) "
+    r"(?:un |una |el |la )?(?:temporizador|cuenta atras)"
     r"(?: (?:de |para )?(.+))?"
 )
-DURATION_PART = re.compile(r"(.+?) (horas?|minutos?|segundos?)(?: y | |$)")
+DURATION_PART = re.compile(r"(.+?) (horas?|minutos?|segundos?|h|min|s)(?: y | |$)")
 QUERY_TIMER = re.compile(
-    r"(?:cuanto (?:tiempo )?(?:queda|falta)(?: (?:en el|en un|para el|del|de) "
+    r"(?:cuanto(?: le)? (?:tiempo )?(?:queda|falta)(?: (?:en el|en un|para el|del|de|al) "
     r"temporizador(?: (?:numero )?(.+))?)?|"
     r"(?:(?:dime|muestra|lista) (?:los )?)?temporizadores(?: activos)?)"
 )
 CANCEL_TIMER = re.compile(
-    r"(?:cancela(?:r)?|elimina|deten) (?:el |un )?temporizador(?: (?:numero )?(.+))?"
+    r"(?:cancela(?:r|me)?|elimina(?:r)?|deten|para|quita) (?:el |un )?temporizador(?: (?:numero )?(.+))?"
     r"|cancelalo"
 )
 
@@ -93,25 +96,44 @@ def duration_seconds(words: str) -> int:
         return 1800
     if words == "un cuarto de hora":
         return 900
+    if words == "tres cuartos de hora":
+        return 2700
 
     extra = 0
-    for suffix, amount in ((" minuto y medio", 30), (" hora y media", 1800)):
+    for suffix, extra_seconds in (
+        (" minuto y medio", 30),
+        (" hora y media", 1800),
+        (" hora y cuarto", 900),
+    ):
         if words.endswith(suffix):
             words = words.removesuffix(suffix) + suffix.split(" y ")[0]
-            extra = amount
+            extra = extra_seconds
             break
-    total = extra
+    total = Fraction(extra)
     units: set[str] = set()
     offset = 0
     for part in DURATION_PART.finditer(words):
-        unit = part[2].removesuffix("s")
-        amount = number_value(part[1])
+        name = part[2]
+        unit = UNIT_NAMES.get(name, name.removesuffix("s"))
+        whole, comma, fraction = part[1].partition(" coma ")
+        amount = Fraction(number_value(whole))
+        if comma and amount >= 0:
+            fraction_digits = fraction
+            if not fraction.isdecimal():
+                values = [number_value(word) for word in fraction.split()]
+                if all(0 <= value <= 9 for value in values):
+                    fraction_digits = "".join(map(str, values))
+                else:
+                    fraction_digits = str(number_value(fraction))
+            if not fraction_digits.isdecimal():
+                return 0
+            amount += Fraction(int(fraction_digits), 10 ** len(fraction_digits))
         if part.start() != offset or unit in units or amount < 0:
             return 0
         units.add(unit)
         total += amount * UNIT_SECONDS[unit]
         offset = part.end()
-    return total if offset == len(words) else 0
+    return int(total) if offset == len(words) and total.denominator == 1 else 0
 
 
 def resolve_timer(normalized: str) -> Intent | None:

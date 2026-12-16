@@ -1,9 +1,15 @@
 # M.O.L.E.
 
 M.O.L.E. (Modular Orchestrator for Logic and Execution) is a personal voice
-assistant for Windows. It recognizes Spanish commands locally after the wake
-phrase or a push-to-talk turn, runs authorized actions, and plays prerecorded
-Spanish responses.
+assistant for Windows and a private Telegram chat. The desktop recognizes
+Spanish speech locally after the wake phrase or push-to-talk. Replies use
+the local voice bank or stream in Mole's voice from the VPS. The Telegram
+channel accepts text or voice notes and replies in the chat.
+
+For the bootcamp assessment, start with the [technical delivery](docs/DELIVERY.md).
+The [deployment guide](docs/DEPLOYMENT.md) covers the API and Langfuse Compose
+stacks. See the [privacy notice](docs/PRIVACY.md) for what each integration
+processes and the controls available to the operator.
 
 ## Start the app
 
@@ -49,8 +55,8 @@ Run the same quality checks locally in the locked environment.
 
 ```powershell
 uv sync --locked
-uv run --locked ruff check mole scripts tests voice-downloader
-uv run --locked ruff format --check mole scripts tests voice-downloader
+uv run --locked ruff check mole deploy scripts tests voice-downloader
+uv run --locked ruff format --check mole deploy scripts tests voice-downloader
 uv run --locked mypy
 uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=mole.wake --cov=mole.wake_eval --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
 ```
@@ -132,6 +138,16 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 
 ## Local timers
 
+You can ask for the same action in different ways. M.O.L.E. first tries
+local routing and uses the private VPS to interpret unresolved requests.
+For example, «Ponme una cuenta atrás de dos minutos» starts a timer and
+«Hazle un hueco al ensayo para mañana» opens a calendar proposal.
+
+When M.O.L.E. asks for a missing detail or confirmation, wait for
+**Esperando tu respuesta…** and answer directly. For example, say «Pon un
+temporizador» and then «dos minutos». The same rule applies to calendar
+titles, event confirmations and selecting which timer to cancel.
+
 Say «Pon un temporizador de diez minutos» or «Pon un temporizador de un minuto
 y treinta segundos». **Tareas activas** shows the remaining time and a
 **Cancelar** button per timer. Ask «¿Cuánto queda?» or say «Cancela el
@@ -154,6 +170,20 @@ Say «Cancela la reunión Ensayo de mañana en Google Calendar» to look up an
 event. Verify the title and time before confirming its deletion. After Mole
 finishes reading a confirmation, say «sí» or «cancela» during the short
 listening window. With listening paused, use push-to-talk to answer.
+
+## Telegram
+
+The private Telegram bot accepts text and voice notes and replies in the
+same chat. It uses the VPS calendar, web research and project notes.
+Follow the [Telegram setup](specs/029-telegram-channel/plan.md) to link it to
+your account.
+
+## Web research
+
+Say «Busca en internet qué ha cambiado en FastAPI». M.O.L.E. reads the
+summary and shows the public source URLs in the conversation. The
+[research deployment](specs/026-web-research/plan.md) describes the
+private VPS gateway and its search provider.
 
 ## VPS notes from Windows
 

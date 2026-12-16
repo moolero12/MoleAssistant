@@ -3,14 +3,18 @@
     [switch]$Wake = $true,
     [switch]$NoWake,
     [switch]$Observe = $true,
-    [switch]$NoObserve
+    [switch]$NoObserve,
+    [switch]$CalendarDemo
 )
 
 $ErrorActionPreference = 'Stop'
+if ($CalendarDemo -and ($Check -or -not $Observe -or $NoObserve)) {
+    throw 'La demo de calendario necesita la aplicación de escritorio con Langfuse activo.'
+}
 $ssh = (Get-Command ssh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 $options = @('-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=8')
 $previousToken = $env:MOLE_API_TOKEN
-$observeVariables = @('LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY', 'MOLE_LANGFUSE_SSH_TUNNEL', 'NO_PROXY')
+$observeVariables = @('LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY', 'MOLE_LANGFUSE_SSH_TUNNEL', 'MOLE_LANGFUSE_CALENDAR_DEMO', 'NO_PROXY')
 $previousObserve = @{}
 $extras = @()
 $observeOptions = @()
@@ -90,7 +94,7 @@ try {
         $env:MOLE_API_TOKEN = $token
         $notesOptions += '--remote-notes'
     } catch {
-        if ($Check) { throw }
+        if ($Check -or $CalendarDemo) { throw }
         Write-Warning 'El VPS no está disponible. Puedes usar los comandos locales.'
     }
 
@@ -105,10 +109,12 @@ try {
                     try {
                         $langfuseTunnel = Open-LangfuseReverseForward
                     } catch {
+                        if ($CalendarDemo) { throw }
                         Write-Warning 'Langfuse recibirá las trazas del PC. El VPS no pudo conectar con él.'
                     }
                 }
             } else {
+                if ($CalendarDemo) { throw 'La demo requiere el Langfuse local del proyecto.' }
                 # A separate forward keeps notes available if the remote telemetry port fails.
                 if ($null -eq $apiTunnel) { throw 'No hay conexión SSH disponible.' }
                 $langfuseTunnel = Open-SshForward 13000
@@ -126,10 +132,13 @@ try {
             $env:LANGFUSE_SECRET_KEY = $keys[1]
             $env:LANGFUSE_BASE_URL = 'http://127.0.0.1:13000'
             $env:MOLE_LANGFUSE_SSH_TUNNEL = '1'
+            $env:MOLE_LANGFUSE_CALENDAR_DEMO = if ($CalendarDemo) { '1' } else { '0' }
+            if ($CalendarDemo) { Write-Host 'Demo de calendario activa para esta sesión de M.O.L.E.' }
             $env:NO_PROXY = ('127.0.0.1,' + $env:NO_PROXY).TrimEnd(',')
             $extras += '--extra', 'telemetry'
             $observeOptions += '--langfuse'
         } catch {
+            if ($CalendarDemo) { throw }
             Write-Warning 'Langfuse no está disponible. Se guardarán métricas locales.'
             $observeOptions += '--metrics'
         }
@@ -140,7 +149,7 @@ try {
         $extras += '--extra', 'voice'
         $talkOptions = @('--commands', '--prepare-models') + $notesOptions + $observeOptions
         if ($notesOptions.Count -gt 0) {
-            $talkOptions += '--remote-calendar'
+            $talkOptions += @('--remote-calendar', '--remote-research', '--remote-interpretation')
             try {
                 # Speech uses a separate loopback forward so it cannot block notes setup.
                 $speechTunnel = Open-SshForward 18891

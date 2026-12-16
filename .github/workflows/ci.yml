@@ -41,8 +41,8 @@ jobs:
           version: '0.13.12'
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --locked ruff check mole scripts tests voice-downloader
-      - run: uv run --locked ruff format --check mole scripts tests voice-downloader
+      - run: uv run --locked ruff check mole deploy scripts tests voice-downloader
+      - run: uv run --locked ruff format --check mole deploy scripts tests voice-downloader
       - run: uv run --locked mypy
       - run: uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=mole.wake --cov=mole.wake_eval --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
       # Exercise the optional SDKs without devices, model weights, or network export.
@@ -62,6 +62,7 @@ jobs:
       # Audit the lock with hashes and no second dependency resolution.
       - run: uv export --locked --format requirements.txt --no-emit-project --all-extras --all-groups --output-file "$RUNNER_TEMP/audit-requirements.txt"
       - run: uv run --locked pip-audit --disable-pip --require-hashes -r "$RUNNER_TEMP/audit-requirements.txt"
+      - run: uv run --locked pip-audit --disable-pip --no-deps -r deploy/requirements-api.lock
 
   secret-scan:
     runs-on: ubuntu-latest

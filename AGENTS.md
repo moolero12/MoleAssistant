@@ -35,6 +35,12 @@ half-duplex and close the microphone while audio plays. Arm wake detection on
 normal startup and provide an immediate pause control. Validate any wake-word
 model separately before enabling it.
 
+Every capability that asks for information or confirmation must use the shared
+spoken follow-up flow. Keep the pending request and its answers in the session.
+Open the reply window after playback so the user can answer without the wake
+phrase, while respecting microphone pause. A clarification must never approve
+a sensitive action.
+
 ## Language, style, and validation
 
 - Write source, comments, public documentation, and configuration in UTF-8.

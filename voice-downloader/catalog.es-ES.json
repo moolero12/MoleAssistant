@@ -28,7 +28,7 @@
     {"id": "recognition.repeat", "category": "recognition", "pack": "essential", "text": "¿Puedes repetirlo?"},
     {"id": "recognition.one_command", "category": "recognition", "pack": "essential", "text": "Dime una sola orden cada vez."},
     {"id": "recognition.app_clarify", "category": "recognition", "pack": "essential", "text": "¿Qué aplicación quieres abrir?"},
-    {"id": "help.capabilities", "category": "help", "pack": "essential", "text": "Puedo abrir el navegador, la calculadora y Visual Studio Code, ajustar el sonido o volver a la espera."},
+    {"id": "help.capabilities", "category": "help", "pack": "essential", "text": "Puedo abrir el navegador, la calculadora y Visual Studio Code, ajustar el sonido y poner, consultar o cancelar temporizadores. También puedo volver a la espera o cerrar la aplicación."},
     {"id": "help.examples", "category": "help", "pack": "essential", "text": "Por ejemplo, di: abre la calculadora, o baja el volumen."},
 
     {"id": "ack.understood", "category": "acknowledgement", "pack": "essential", "text": "Entendido."},

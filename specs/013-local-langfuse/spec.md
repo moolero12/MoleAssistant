@@ -35,3 +35,16 @@ with one trace ID, matching parent IDs and blank input and output fields.
 The VPS Langfuse services then stopped with their volumes preserved.
 FastAPI stayed active, OpenClaw stayed healthy and local Langfuse passed
 its health check. The diagnostic used text input.
+
+## Trace presentation
+
+Export timed observations for client phases, keep deferred narration under
+its originating turn, and correlate the VPS request with the client phase
+that made it. Identify each VPS route, provider role and calendar operation
+with bounded metadata. Authorized Telegram messages can use the same private
+export route. See the [demonstration guide](../../docs/LANGFUSE-DEMO.md).
+
+- **FR-004** An explicitly enabled desktop demo can show the approved wording
+  of a daily calendar query and the date, returned count and pagination flag
+  based on its real response. Export these fields only to local Langfuse.
+  Leave event details, write requests and local metrics outside this projection.

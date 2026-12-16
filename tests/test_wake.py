@@ -196,6 +196,7 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
         *,
         respond,
         respond_confirmation,
+        record_answer,
         transcribe_approval,
         recorder,
         wake,
@@ -204,6 +205,7 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
     ):
         assert wake.listen(Event(), Event())
         assert callable(respond_confirmation)
+        assert callable(record_answer)
 
         def capture_turn(source: Callable[[Event, Event], bytes]) -> str | None:
             return voice_turn(

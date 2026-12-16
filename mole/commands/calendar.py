@@ -2,25 +2,40 @@
 
 import json
 import os
+import re
 from http.client import HTTPException
 from typing import Self
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
-from ..telemetry import active_traceparent
+from ..telemetry import active_traceparent, calendar_demo_exchange
 from ..voice import VoiceError
-from .contracts import Arguments, CalendarError
+from .contracts import CalendarAnswer, CalendarError, ClarificationAnswer
 from .notes import NoRedirect
 
 ENDPOINT = "http://127.0.0.1:18890/calendario"
 MAX_BODY = 64 * 1024
+DEMO_QUESTION = re.compile(
+    r"¿?qu[eé] (?:eventos )?tengo (?:hoy|(?:pasado )?ma[ñn]ana)[?.]?",
+    re.IGNORECASE,
+)
+AGENDA_DAY = re.compile(r"Agenda del (\d{2}/\d{2}/\d{4})\.")
 
 
-class CalendarAnswer(Arguments):
-    text: str = Field(min_length=1, max_length=4000)
-    draft: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+def _demo_result(answer: CalendarAnswer) -> dict[str, str | int | bool]:
+    # Export the date and count from the real response without event details.
+    if answer.clarify:
+        return {"resultado": "aclaración"}
+    if answer.draft is None and (day := AGENDA_DAY.match(answer.text)) is not None:
+        lines = answer.text.splitlines()
+        return {
+            "fecha": day[1],
+            "eventos_mostrados": sum(line.startswith("- ") for line in lines[1:]),
+            "hay_mas_eventos": "Hay más eventos en ese periodo." in lines[1:],
+        }
+    return {"resultado": "respuesta recibida"}
 
 
 class FastApiCalendar:
@@ -35,13 +50,33 @@ class FastApiCalendar:
             raise VoiceError("Falta un token válido de FastAPI.")
         return cls(token)
 
-    def prepare(self, text: str, *, create: bool) -> tuple[str, str | None]:
-        result = self._post("/preparar", {"texto": text, "crear": create})
-        return result.text, result.draft
+    def prepare(
+        self, text: str, *, create: bool, answers: list[ClarificationAnswer]
+    ) -> CalendarAnswer:
+        body = {
+            "texto": text,
+            "crear": create,
+            "respuestas": [item.model_dump() for item in answers],
+        }
+        question = text.strip()
+        if create or answers or DEMO_QUESTION.fullmatch(question) is None:
+            return self._post("/preparar", body)
+        with calendar_demo_exchange(question) as show_result:
+            answer = self._post("/preparar", body)
+            if show_result is not None:
+                show_result(_demo_result(answer))
+            return answer
 
-    def prepare_cancel(self, text: str) -> tuple[str, str | None]:
-        result = self._post("/cancelar/preparar", {"texto": text})
-        return result.text, result.draft
+    def prepare_cancel(
+        self, text: str, *, answers: list[ClarificationAnswer]
+    ) -> CalendarAnswer:
+        return self._post(
+            "/cancelar/preparar",
+            {
+                "texto": text,
+                "respuestas": [item.model_dump() for item in answers],
+            },
+        )
 
     def confirm(self, draft: str) -> str:
         return self._post("/confirmar", {"borrador": draft}).text

@@ -4,14 +4,14 @@ import tkinter as tk
 from collections import deque
 from collections.abc import Callable
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 from typing import Any
 
 from .chat_window import ChatWindow, Message
 from .desktop_dpi import enable_native_dpi
-from .telemetry import Outcome, Phase, Recorder, finish_as, phase
+from .telemetry import Outcome, Phase, Recorder, active_traceparent, finish_as, phase
 from .timers import Timers
 from .voice import (
     MAX_RECORDING_SECONDS,
@@ -37,6 +37,7 @@ def show_ptt(
     *,
     respond: VoiceResponder | None = None,
     respond_confirmation: VoiceResponder | None = None,
+    record_answer: Callable[[Event, Event], bytes] | None = None,
     transcribe_approval: Callable[[bytes], str] | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
@@ -77,6 +78,8 @@ def show_ptt(
                 else nullcontext()
             ):
                 capture = record if automatic is None else automatic.record
+                if confirmation and record_answer is not None:
+                    capture = record_answer
                 if (
                     automatic is not None
                     and automatic.cue is not None
@@ -116,6 +119,8 @@ def show_ptt(
                         if text is not None and responder is not None
                         else text
                     )
+                    if isinstance(outcome, SpokenReply) and outcome.stream is not None:
+                        outcome = replace(outcome, traceparent=active_traceparent())
             results.put(outcome)
         # A failed worker must release the UI even for an unexpected library error.
         except Exception as error:  # noqa: BLE001
@@ -146,7 +151,9 @@ def show_ptt(
                     )
                 elif opened.is_set() and not release.is_set():
                     status = (
-                        "Di «sí» o «cancela»" if confirming_capture else "Escuchando…"
+                        "Esperando tu respuesta…"
+                        if confirming_capture
+                        else "Escuchando…"
                     )
                     view.set_status(status, "listening")
             root.after(30, poll)
@@ -179,6 +186,7 @@ def show_ptt(
                             close_after=outcome.close,
                             confirmation=outcome.confirmation,
                             approval_required=outcome.approval_required,
+                            narration_of=outcome.traceparent,
                         )
                     )
                     return
@@ -343,6 +351,7 @@ def show_ptt(
         close_after: bool = False,
         confirmation: bool = False,
         approval_required: bool = False,
+        narration_of: str | None = None,
     ) -> None:
         nonlocal playback_stop
         stop = Event()
@@ -356,13 +365,16 @@ def show_ptt(
         def run_playback() -> None:
             try:
                 with (
-                    recorder.turn() if recorder is not None else nullcontext(),
+                    recorder.turn(narration_of=narration_of)
+                    if recorder is not None
+                    else nullcontext(),
                     phase(Phase.PLAYBACK) as playback,
                 ):
                     if not stop.is_set():
                         play(stop, started.set)
                     if stop.is_set():
                         playback.outcome = Outcome.CANCELLED
+                        finish_as(Outcome.CANCELLED)
             except Exception:  # noqa: BLE001
                 playback_results.put(False)
             else:

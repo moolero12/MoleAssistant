@@ -4,24 +4,32 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
-from ..timers import Timers, duration_text
+from ..timers import MAX_TIMER_SECONDS, Timers, duration_text
 from .contracts import (
     Arguments,
     Calendar,
+    CalendarAnswer,
     CalendarConfirmation,
     CalendarError,
     CalendarRequest,
     Desktop,
+    FollowUpAnswers,
     Intent,
     Mute,
     Notes,
     NotesError,
     OpenApp,
     Reply,
+    Research,
+    ResearchError,
+    ResearchQuery,
     StartTimer,
     TimerTarget,
     Volume,
 )
+from .help_text import capability_help
+from .intents import normalize
+from .timer_intents import duration_seconds, number_value, resolve_timer
 
 
 @dataclass(frozen=True)
@@ -56,10 +64,6 @@ APP_REPLIES = {
     "calculator": Reply("He abierto la calculadora.", "apps.calculator_opened"),
     "vscode": Reply("He abierto Visual Studio Code.", "apps.vscode_opened"),
 }
-HELP = Reply(
-    "Puedo abrir el navegador, la calculadora y Visual Studio Code, ajustar el sonido o volver a la espera.",
-    "help.capabilities",
-)
 
 
 def desktop_capabilities(
@@ -68,6 +72,7 @@ def desktop_capabilities(
     timers: Timers | None = None,
     *,
     calendar: Calendar | None = None,
+    research: Research | None = None,
 ) -> dict[str, Capability]:
     def open_app(args: OpenApp) -> Reply:
         desktop.open_app(args.app)
@@ -95,7 +100,9 @@ def desktop_capabilities(
             Arguments,
             lambda _: Reply("Hola. ¿Qué necesitas?", "greeting.hello"),
         ),
-        "help": capability("Explica qué puedes hacer.", Arguments, lambda _: HELP),
+        "help": capability(
+            "Explica qué puedes hacer.", Arguments, lambda _: capability_help(registry)
+        ),
         "open_app": capability(
             "Abre el navegador, la calculadora o VS Code.", OpenApp, open_app
         ),
@@ -143,37 +150,38 @@ def desktop_capabilities(
             summarize_notes,
             announce_wait=True,
         )
-        registry["help"] = capability(
-            "Explica qué puedes hacer.",
-            Arguments,
-            lambda _: Reply(
-                f"{HELP.text} También puedes decir «resume las notas del proyecto».",
-                None,
-            ),
-        )
     if timers is not None:
         registry.update(timer_capabilities(timers))
-        existing_help = registry["help"]
-
-        def explain(args: Arguments) -> Reply:
-            help_text = existing_help.handler(args).text
-            text = f"{help_text} También puedo poner y consultar temporizadores."
-            return Reply(text, HELP.clip, speech_text=text)
-
-        registry["help"] = capability(existing_help.description, Arguments, explain)
     if calendar is not None:
         registry.update(calendar_capabilities(calendar))
-        calendar_help = registry["help"]
-
-        def explain_calendar(args: Arguments) -> Reply:
-            help_text = calendar_help.handler(args).text
-            text = f"{help_text} También puedo consultar Google Calendar, preparar eventos y cancelar los personales."
-            return Reply(text, HELP.clip, speech_text=text)
-
-        registry["help"] = capability(
-            calendar_help.description, Arguments, explain_calendar
-        )
+    if research is not None:
+        registry["research_web"] = web_capability(research)
     return registry
+
+
+def web_capability(research: Research) -> Capability:
+    def investigate(args: ResearchQuery) -> Reply:
+        try:
+            answer = research.investigate(args.query)
+        except ResearchError as error:
+            return Reply(str(error), None, "error")
+        # Source URLs stay visible for verification without interrupting the narration.
+        sources = "\n".join(
+            f"- {source.url}"
+            if source.title == source.url
+            else f"- {source.title}\n  {source.url}"
+            for source in answer.sources
+        )
+        return Reply(
+            f"{answer.text}\n\n## Fuentes\n{sources}", None, speech_text=answer.text
+        )
+
+    return capability(
+        "Busca información pública y devuelve un resumen con fuentes.",
+        ResearchQuery,
+        investigate,
+        announce_wait=True,
+    )
 
 
 def timer_capabilities(timers: Timers) -> dict[str, Capability]:
@@ -215,12 +223,51 @@ def timer_capabilities(timers: Timers) -> dict[str, Capability]:
                 return Reply(
                     "Hay varios temporizadores. Dime el número que quieres cancelar.",
                     "timer.choose",
-                    "invalid",
+                    "clarify",
+                    follow_up=Intent("complete_timer_cancel", {}),
                 )
             number = active[0][0]
         if not timers.cancel(number):
             return missing
         return Reply(f"Temporizador {number} cancelado.", "cancellation.cancelled")
+
+    def finish_duration(args: FollowUpAnswers) -> Reply:
+        words = normalize(args.answers[-1].answer) if args.answers else ""
+        repeated = resolve_timer(words)
+        seconds = (
+            int(str(repeated.arguments["seconds"]))
+            if repeated is not None and repeated.name == "start_timer"
+            else duration_seconds(words.removeprefix("de "))
+        )
+        if 1 <= seconds <= MAX_TIMER_SECONDS:
+            return start(StartTimer(seconds=seconds))
+        return Reply(
+            "Dime una duración de entre un segundo y veinticuatro horas.",
+            "timer.invalid",
+            "clarify",
+            follow_up=Intent("complete_timer_duration", args.model_dump()),
+        )
+
+    def finish_cancel(args: FollowUpAnswers) -> Reply:
+        words = normalize(args.answers[-1].answer) if args.answers else ""
+        repeated = resolve_timer(words)
+        number = (
+            int(str(repeated.arguments.get("number", 0)))
+            if repeated is not None and repeated.name == "cancel_timer"
+            else number_value(
+                words.removeprefix("el ")
+                .removeprefix("temporizador ")
+                .removeprefix("numero ")
+            )
+        )
+        if number > 0 and any(active == number for active, _ in timers.active()):
+            return cancel(TimerTarget(number=number))
+        return Reply(
+            "Dime el número de un temporizador que siga activo.",
+            None,
+            "clarify",
+            follow_up=Intent("complete_timer_cancel", args.model_dump()),
+        )
 
     return {
         "start_timer": capability("Inicia un temporizador local.", StartTimer, start),
@@ -228,11 +275,24 @@ def timer_capabilities(timers: Timers) -> dict[str, Capability]:
             "Consulta los temporizadores.", TimerTarget, list_active
         ),
         "cancel_timer": capability("Cancela un temporizador.", TimerTarget, cancel),
+        "complete_timer_duration": capability(
+            "Completa la duración del temporizador.", FollowUpAnswers, finish_duration
+        ),
+        "complete_timer_cancel": capability(
+            "Identifica qué temporizador cancelar.", FollowUpAnswers, finish_cancel
+        ),
     }
 
 
 def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
-    def draft_reply(text: str, draft: str | None) -> Reply:
+    def draft_reply(
+        answer: CalendarAnswer, action: str, args: CalendarRequest
+    ) -> Reply:
+        text, draft = answer.text, answer.draft
+        if answer.clarify:
+            return Reply(
+                text, None, "clarify", follow_up=Intent(action, args.model_dump())
+            )
         if draft is None:
             return Reply(text, None)
         return Reply(
@@ -244,14 +304,20 @@ def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
 
     def prepare(args: CalendarRequest, *, create: bool) -> Reply:
         try:
-            text, draft = calendar.prepare(args.text, create=create)
+            answer = calendar.prepare(args.text, create=create, answers=args.answers)
         except CalendarError as error:
             return Reply(str(error), None, "error")
-        return draft_reply(text, draft if create else None)
+        if not create and answer.draft is not None:
+            return Reply(
+                "No he podido interpretar la consulta de calendario.", None, "error"
+            )
+        action = "prepare_calendar_event" if create else "list_calendar_events"
+        return draft_reply(answer, action, args)
 
     def prepare_cancel(args: CalendarRequest) -> Reply:
         try:
-            return draft_reply(*calendar.prepare_cancel(args.text))
+            answer = calendar.prepare_cancel(args.text, answers=args.answers)
+            return draft_reply(answer, "prepare_calendar_cancellation", args)
         except CalendarError as error:
             return Reply(str(error), None, "error")
 
