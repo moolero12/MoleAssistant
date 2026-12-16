@@ -38,6 +38,11 @@ MONTHS = (
     "noviembre",
     "diciembre",
 )
+NAMED_DATE = re.compile(
+    rf"(?<![\w/])([0-9]{{1,2}}) de ({'|'.join(MONTHS)})\b"
+    r"(?: (de|del) ([0-9]{4})\b)?",
+    re.IGNORECASE,
+)
 SMALL_NUMBERS = (
     "cero",
     "uno",
@@ -165,12 +170,21 @@ def _date(match: re.Match[str]) -> str:
         value = date(year, month, day)
     except ValueError:
         return match[0]
-    # Spell out the current century, which includes the calendar's usual dates.
-    year_text = str(value.year)
-    if 2000 <= value.year < 2100:
-        remainder = value.year - 2000
-        year_text = f"dos mil {_small_number(remainder)}" if remainder else "dos mil"
-    return f"{_small_number(day)} de {MONTHS[month - 1]} de {year_text}"
+    return f"{_small_number(day)} de {MONTHS[month - 1]} de {_number(value.year)}"
+
+
+def _named_date(match: re.Match[str]) -> str:
+    raw_day, named_month, connector, raw_year = match.groups()
+    day, month = int(raw_day), named_month.lower()
+    try:
+        # A missing year should still allow 29 February in a recurring date.
+        value = date(int(raw_year) if raw_year else 2000, MONTHS.index(month) + 1, day)
+    except ValueError:
+        return match[0]
+    spoken = f"{_small_number(day)} de {month}"
+    if raw_year:
+        spoken += f" {connector.lower()} {_number(value.year)}"
+    return spoken
 
 
 def _time(match: re.Match[str]) -> str:
@@ -250,6 +264,7 @@ def speech_text(text: str) -> str:
         )
     )
     plain = WEB_LINK.sub(_web_link, plain)
+    plain = NAMED_DATE.sub(_named_date, plain)
     plain = TIME.sub(_time, DATE.sub(_date, plain))
     plain = QUANTITY.sub(_quantity, plain)
     plain = re.sub(r"\s+[·•]\s+", ". ", plain)

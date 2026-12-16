@@ -73,6 +73,26 @@ def test_speech_text_reads_structured_agenda_in_spanish() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        (
+            "La presentación es el **17 de diciembre**.",
+            "La presentación es el diecisiete de diciembre.",
+        ),
+        ("El 21 de enero de 2027.", "El veintiuno de enero de dos mil veintisiete."),
+        (
+            "El 31 de Diciembre del 1999.",
+            "El treinta y uno de diciembre del mil novecientos noventa y nueve.",
+        ),
+        ("El 29 de febrero.", "El veintinueve de febrero."),
+        ("El 31 de febrero.", "El 31 de febrero."),
+    ],
+)
+def test_speech_text_reads_dates_with_month_names(text: str, spoken: str) -> None:
+    assert speech_text(text) == spoken
+
+
 def test_speech_text_keeps_link_labels_and_expands_source_names() -> None:
     assert (
         speech_text(
