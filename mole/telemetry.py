@@ -62,7 +62,13 @@ class Phase(StrEnum):
 
 
 PHASE_SPANS = frozenset(f"mole.phase.{phase.value}" for phase in Phase)
-CLIENT_SPANS = PHASE_SPANS | {"mole.turn", "mole.narration", "mole.telegram"}
+CALENDAR_DEMO_SPAN = "mole.calendar.demo_exchange"
+CLIENT_SPANS = PHASE_SPANS | {
+    "mole.turn",
+    "mole.narration",
+    "mole.telegram",
+    CALENDAR_DEMO_SPAN,
+}
 
 
 class Outcome(StrEnum):
@@ -112,6 +118,7 @@ class Run:
     outcome: Outcome = Outcome.OK
     traceparent: str | None = None
     observation: Any = None
+    calendar_demo: bool = False
 
 
 _CURRENT: ContextVar[Run | None] = ContextVar("mole_metrics", default=None)
@@ -172,6 +179,36 @@ def active_traceparent() -> str | None:
     return current.traceparent
 
 
+@contextmanager
+def calendar_demo_exchange(
+    question: str,
+) -> Iterator[Callable[[dict[str, str | int | bool]], None] | None]:
+    run = _CURRENT.get()
+    span = None
+    if run is not None and run.calendar_demo:
+        parent = _PHASE.get() or run.observation
+        if parent is not None:
+            try:
+                # This exchange is kept out of the ordinary JSONL metrics projection.
+                span = parent.start_observation(name=CALENDAR_DEMO_SPAN, input=question)
+            except Exception:  # noqa: BLE001
+                LOGGER.warning("No se pudo iniciar el intercambio de demo.")
+    if span is None:
+        yield None
+        return
+    token = _PHASE.set(span)
+    output: dict[str, str | int | bool] = {}
+    status = "ok"
+    try:
+        yield output.update
+    except Exception:
+        status = "error"
+        raise
+    finally:
+        _PHASE.reset(token)
+        _finish_observation(span, {"mode": "calendar_demo"}, status, output=output)
+
+
 class Recorder:
     """Share a session ID and isolate sink failures from application logic."""
 
@@ -206,6 +243,11 @@ class Recorder:
         if self._langfuse is not None:
             run.observation = self._langfuse.begin(context, self._session_id, name)
             if run.observation is not None:
+                run.calendar_demo = (
+                    self._kind == "voice"
+                    and narration_of is None
+                    and self._langfuse.calendar_demo
+                )
                 # FastAPI continues only an explicitly exported turn.
                 run.traceparent = f"00-{trace_id}-{run.observation.id}-01"
         token = _CURRENT.set(run)
@@ -267,9 +309,10 @@ class Jsonl:
 
 
 class LangfuseSink:
-    def __init__(self, sdk: Any, client: Any) -> None:
+    def __init__(self, sdk: Any, client: Any, *, calendar_demo: bool = False) -> None:
         self._sdk = sdk
         self._client = client
+        self.calendar_demo = calendar_demo
 
     def begin(self, context: dict[str, str], session_id: str, name: str) -> Any:
         def start() -> Any:
@@ -291,13 +334,16 @@ class LangfuseSink:
             LOGGER.warning("No se pudieron enviar las métricas pendientes a Langfuse.")
 
 
-def _finish_observation(span: Any, metadata: dict[str, Any], status: str) -> None:
+def _finish_observation(
+    span: Any, metadata: dict[str, Any], status: str, **fields: Any
+) -> None:
     try:
         try:
             span.update(
                 metadata=metadata,
                 level="ERROR" if status == Outcome.ERROR else "DEFAULT",
                 status_message=status,
+                **fields,
             )
         finally:
             span.end()
@@ -362,7 +408,11 @@ def langfuse_sink() -> LangfuseSink | None:
     except Exception:  # noqa: BLE001
         LOGGER.warning("Langfuse no está disponible. Se guardarán métricas locales.")
         return None
-    return LangfuseSink(sdk, client)
+    return LangfuseSink(
+        sdk,
+        client,
+        calendar_demo=ssh_tunnel and os.getenv("MOLE_LANGFUSE_CALENDAR_DEMO") == "1",
+    )
 
 
 def configure(

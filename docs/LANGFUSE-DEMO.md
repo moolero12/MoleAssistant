@@ -32,6 +32,21 @@ are slightly out of sync.
    `mole.fastapi.calendar.list`, then `mole.calendar.local_date` and
    `mole.google_calendar.list` to show the direct, read-only path.
 
+### Show input and output on a live calendar request
+
+Close M.O.L.E. and restart it with `.\mole.ps1 -CalendarDemo` while Docker
+Desktop and local Langfuse are running. Ask «¿Qué tengo mañana?» or «¿Qué
+eventos tengo hoy?». Select the new `mole.turn` and expand
+`mole.phase.execution → mole.calendar.demo_exchange`. In **Preview**, the
+input shows the spoken question and the output shows the actual date, number
+of returned events and whether more events are available. FastAPI and Google
+Calendar are visible below this exchange.
+
+The demo only captures those daily read questions and their safe summary.
+Event titles, times, guests and free-form requests stay private. Demo traces
+remain in local Langfuse when M.O.L.E. closes. Restart with `.\mole.ps1`
+to stop recording the additional fields.
+
 For Telegram, send the same request to the paired bot and filter by
 `mole.telegram`. Voice messages include capture and transcription.
 
