@@ -33,6 +33,12 @@ NON_CALENDAR = re.compile(
 
 
 def calendar_intent(normalized: str, original: str) -> Intent | None:
+    if re.fullmatch(
+        r"(?:hoy|manana|pasado manana) que (?:(?:eventos|citas|reuniones|planes) )?"
+        r"(?:tengo|hay)(?: en (?:mi |el |la |google )?(?:calendario|calendar|agenda))?",
+        normalized,
+    ):
+        return Intent("list_calendar_events", {"text": original.strip()})
     if NON_CALENDAR.search(normalized) and not EVENT.search(normalized):
         return None
     has_event = EVENT.search(normalized) is not None
