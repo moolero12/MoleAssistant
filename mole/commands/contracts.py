@@ -50,6 +50,24 @@ class Notes(Protocol):
     def summarize(self) -> NotesSummary: ...
 
 
+class CalendarError(Exception):
+    """A safe, user-facing calendar adapter failure."""
+
+
+class Calendar(Protocol):
+    def prepare(self, text: str, *, create: bool) -> tuple[str, str | None]: ...
+
+    def confirm(self, draft: str) -> str: ...
+
+
+class CalendarRequest(Arguments):
+    text: str = Field(min_length=1, max_length=256)
+
+
+class CalendarConfirmation(Arguments):
+    draft: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
 @dataclass(frozen=True)
 class Intent:
     name: str
@@ -63,6 +81,7 @@ class Reply:
     status: Status = "ok"
     close: bool = False
     speech_text: str | None = None
+    follow_up: Intent | None = None
 
 
 class DesktopError(Exception):

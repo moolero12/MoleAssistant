@@ -14,7 +14,8 @@ from pydantic import ValidationError
 
 from ..telemetry import Outcome, Phase, finish_as, phase
 from ..timers import Timers
-from .contracts import Arguments, Desktop, DesktopError, Intent, Notes, Reply
+from .calendar_intents import calendar_intent
+from .contracts import Arguments, Calendar, Desktop, DesktopError, Intent, Notes, Reply
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .registry import Capability, desktop_capabilities
 
@@ -90,8 +91,9 @@ class CommandEngine:
         allowed: frozenset[str] | None = None,
         notes: Notes | None = None,
         timers: Timers | None = None,
+        calendar: Calendar | None = None,
     ) -> None:
-        self._registry = desktop_capabilities(desktop, notes, timers)
+        self._registry = desktop_capabilities(desktop, notes, timers, calendar=calendar)
         self._allowed = frozenset(self._registry) if allowed is None else allowed
         graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
@@ -206,7 +208,9 @@ class CommandEngine:
     def _tool(self, name: str, cap: Capability) -> StructuredTool:
         def invoke(**arguments: object) -> dict[str, object]:
             turn = self._invoke({"intent": Intent(name, arguments)})
-            return asdict(turn["reply"])
+            result = asdict(turn["reply"])
+            result.pop("follow_up")
+            return result
 
         return LocalTool.from_function(
             invoke,
@@ -248,8 +252,18 @@ class CommandSession:
                     {"intent": pending.intent, "approved": True}, context
                 )["reply"]
 
-            turn = self._engine._invoke({"normalized": normalized}, context)
+            # Local commands win before a calendar utterance can leave the computer.
+            intent = resolve(normalized) or calendar_intent(normalized, text)
+            turn = self._engine._invoke(
+                {"intent": intent}
+                if intent is not None
+                else {"normalized": normalized},
+                context,
+            )
             reply = turn["reply"]
             if reply.status == "confirm":
-                self._pending = Pending(turn["intent"], monotonic() + CONFIRM_SECONDS)
+                self._pending = Pending(
+                    reply.follow_up or turn["intent"],
+                    monotonic() + (90 if reply.follow_up else CONFIRM_SECONDS),
+                )
             return reply
