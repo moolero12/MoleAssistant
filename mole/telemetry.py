@@ -36,6 +36,8 @@ CAPABILITIES = frozenset(
         "start_timer",
         "list_timers",
         "cancel_timer",
+        "complete_timer_duration",
+        "complete_timer_cancel",
         "list_calendar_events",
         "prepare_calendar_event",
         "prepare_calendar_cancellation",
@@ -66,6 +68,7 @@ class Outcome(StrEnum):
     INVALID = "invalid"
     DENIED = "denied"
     CONFIRM = "confirm"
+    CLARIFY = "clarify"
 
 
 class PhaseRecord(TypedDict):

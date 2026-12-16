@@ -37,6 +37,7 @@ def show_ptt(
     *,
     respond: VoiceResponder | None = None,
     respond_confirmation: VoiceResponder | None = None,
+    record_answer: Callable[[Event, Event], bytes] | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
     timers: Timers | None = None,
@@ -74,6 +75,8 @@ def show_ptt(
                 else nullcontext()
             ):
                 capture = record if automatic is None else automatic.record
+                if confirmation and record_answer is not None:
+                    capture = record_answer
                 if (
                     automatic is not None
                     and automatic.cue is not None
@@ -138,7 +141,9 @@ def show_ptt(
                     )
                 elif opened.is_set() and not release.is_set():
                     status = (
-                        "Di «sí» o «cancela»" if confirming_capture else "Escuchando…"
+                        "Esperando tu respuesta…"
+                        if confirming_capture
+                        else "Escuchando…"
                     )
                     view.set_status(status, "listening")
             root.after(30, poll)

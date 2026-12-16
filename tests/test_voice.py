@@ -87,6 +87,26 @@ def test_capture_bounds_memory_and_closes_stream(
     assert operations == ["open", "close"]
 
 
+def test_follow_up_waits_for_speech_and_finishes_after_a_pause(monkeypatch):
+    status = SimpleNamespace(input_overflow=False)
+
+    @contextmanager
+    def input_stream(**settings):
+        receive = settings["callback"]
+        receive(b"\0\0" * 100, 100, None, status)
+        receive(b"\0\x10" * 20, 20, None, status)
+        receive(b"\0\0" * 100, 100, None, status)
+        receive(b"\0\x10" * 20, 20, None, status)  # Already finished.
+        yield
+
+    sd = SimpleNamespace(PortAudioError=RuntimeError, RawInputStream=input_stream)
+    monkeypatch.setattr(local_audio, "voice_module", lambda _: sd)
+    monkeypatch.setattr(local_audio, "input_format", lambda _: (100, 1))
+    data = local_audio.record_wav(None, Event(), end_after_speech=True)
+    with wave.open(BytesIO(data), "rb") as wav:
+        assert wav.getnframes() == 220
+
+
 def test_dead_device_closes_at_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     stream = Mock()
     stream.return_value.__enter__ = Mock()

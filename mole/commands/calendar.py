@@ -7,20 +7,15 @@ from typing import Self
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
 from ..telemetry import active_traceparent
 from ..voice import VoiceError
-from .contracts import Arguments, CalendarError
+from .contracts import CalendarAnswer, CalendarError, ClarificationAnswer
 from .notes import NoRedirect
 
 ENDPOINT = "http://127.0.0.1:18890/calendario"
 MAX_BODY = 64 * 1024
-
-
-class CalendarAnswer(Arguments):
-    text: str = Field(min_length=1, max_length=4000)
-    draft: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class FastApiCalendar:
@@ -35,13 +30,28 @@ class FastApiCalendar:
             raise VoiceError("Falta un token válido de FastAPI.")
         return cls(token)
 
-    def prepare(self, text: str, *, create: bool) -> tuple[str, str | None]:
-        result = self._post("/preparar", {"texto": text, "crear": create})
-        return result.text, result.draft
+    def prepare(
+        self, text: str, *, create: bool, answers: list[ClarificationAnswer]
+    ) -> CalendarAnswer:
+        return self._post(
+            "/preparar",
+            {
+                "texto": text,
+                "crear": create,
+                "respuestas": [item.model_dump() for item in answers],
+            },
+        )
 
-    def prepare_cancel(self, text: str) -> tuple[str, str | None]:
-        result = self._post("/cancelar/preparar", {"texto": text})
-        return result.text, result.draft
+    def prepare_cancel(
+        self, text: str, *, answers: list[ClarificationAnswer]
+    ) -> CalendarAnswer:
+        return self._post(
+            "/cancelar/preparar",
+            {
+                "texto": text,
+                "respuestas": [item.model_dump() for item in answers],
+            },
+        )
 
     def confirm(self, draft: str) -> str:
         return self._post("/confirmar", {"borrador": draft}).text

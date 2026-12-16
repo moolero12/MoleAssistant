@@ -54,6 +54,19 @@ def test_timers_start_query_cancel_and_expire_once() -> None:
     assert not desktop.mock_calls
 
 
+def test_timer_questions_listen_for_duration_and_selection() -> None:
+    timers = Timers(lambda: 100.0)
+    session = CommandSession(CommandEngine(Mock(), timers=timers))
+    assert session.handle("Pon un temporizador").status == "clarify"
+    assert session.handle("un minuto y medio", confirmation_only=True).status == "ok"
+    assert timers.active() == ((1, 90),)
+    session.handle("Pon un temporizador de dos minutos")
+    assert session.handle("Cancela el temporizador").status == "clarify"
+    assert session.handle("el segundo", confirmation_only=True).status == "clarify"
+    assert session.handle("el dos", confirmation_only=True).status == "ok"
+    assert timers.active() == ((1, 90),)
+
+
 def test_timer_validation_limits_and_confirmation_routing() -> None:
     timers = Timers(lambda: 100.0)
     session = CommandSession(CommandEngine(Mock(), timers=timers))

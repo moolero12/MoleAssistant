@@ -130,6 +130,11 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 
 ## Local timers
 
+When M.O.L.E. asks for a missing detail or confirmation, wait for
+**Esperando tu respuesta…** and answer directly. For example, say «Pon un
+temporizador» and then «dos minutos». The same rule applies to calendar
+titles, event confirmations and selecting which timer to cancel.
+
 Say «Pon un temporizador de diez minutos» or «Pon un temporizador de un minuto
 y treinta segundos». **Tareas activas** shows the remaining time and a
 **Cancelar** button per timer. Ask «¿Cuánto queda?» or say «Cancela el

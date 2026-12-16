@@ -84,6 +84,7 @@ def present_reply(
     text = reply.text
     if reply.status == "confirm":
         text += " Di «sí» para confirmar o «cancela»."
+    awaits_reply = reply.status in {"confirm", "clarify"}
     if report is not None:
         report(text)
 
@@ -122,7 +123,7 @@ def present_reply(
                 text,
                 reply.close,
                 stream=play_reply,
-                confirmation=reply.status == "confirm",
+                confirmation=awaits_reply,
             )
         if path is not None:
             local_path = path
@@ -132,7 +133,7 @@ def present_reply(
                 stream=lambda stop, ready: play_wav(
                     local_path, output_device, stop=stop, ready=ready
                 ),
-                confirmation=reply.status == "confirm",
+                confirmation=awaits_reply,
             )
         if speech is not None and narration.strip():
             if not announced:
@@ -145,11 +146,11 @@ def present_reply(
                     stream=lambda stop, ready: play_wav_bytes(
                         data, output_device, stop=stop, ready=ready
                     ),
-                    confirmation=reply.status == "confirm",
+                    confirmation=awaits_reply,
                 )
             except VoiceError:
                 pass
-        return SpokenReply(text, reply.close, confirmation=reply.status == "confirm")
+        return SpokenReply(text, reply.close, confirmation=awaits_reply)
 
     if reply.clip is not None and _play_clip(audio_root, reply.clip, output_device):
         return SpokenReply(text, reply.close)
