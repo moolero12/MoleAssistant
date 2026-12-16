@@ -22,7 +22,7 @@ from uuid import uuid4
 LOGGER = logging.getLogger(__name__)
 DEFAULT_LOG = Path(__file__).resolve().parents[1] / ".mole" / "metrics.jsonl"
 SSH_LANGFUSE_URL = "http://127.0.0.1:13000"
-RunKind = Literal["voice", "console"]
+RunKind = Literal["voice", "console", "telegram"]
 CAPABILITIES = frozenset(
     {
         "greet",
@@ -58,6 +58,11 @@ class Phase(StrEnum):
     RESPONSE = "response"
     SYNTHESIS = "synthesis"
     PLAYBACK = "playback"
+    DELIVERY = "delivery"
+
+
+PHASE_SPANS = frozenset(f"mole.phase.{phase.value}" for phase in Phase)
+CLIENT_SPANS = PHASE_SPANS | {"mole.turn", "mole.narration", "mole.telegram"}
 
 
 class Outcome(StrEnum):
@@ -85,7 +90,7 @@ class TraceRecord(TypedDict):
     session_id: str
     run_id: str
     kind: RunKind
-    trigger: Literal["push_to_talk", "wake", "console"]
+    trigger: Literal["push_to_talk", "wake", "console", "telegram"]
     backend: str
     model: str | None
     status: str
@@ -106,9 +111,11 @@ class Run:
     phases: list[PhaseRecord] = field(default_factory=list)
     outcome: Outcome = Outcome.OK
     traceparent: str | None = None
+    observation: Any = None
 
 
 _CURRENT: ContextVar[Run | None] = ContextVar("mole_metrics", default=None)
+_PHASE: ContextVar[Any] = ContextVar("mole_phase", default=None)
 
 
 def _milliseconds(start: int, end: int) -> float:
@@ -123,21 +130,31 @@ def phase(name: Phase, *, capability: str | None = None) -> Iterator[Mark]:
         yield mark
         return
     started = perf_counter_ns()
+    parent = _PHASE.get() or current.observation
+    span = None
+    if parent is not None:
+        try:
+            span = parent.start_observation(name=f"mole.phase.{name.value}")
+        except Exception:  # noqa: BLE001
+            LOGGER.warning("No se pudo iniciar una fase de Langfuse.")
+    token = _PHASE.set(span or _PHASE.get())
     try:
         yield mark
     except Exception:
         mark.outcome = Outcome.ERROR
         raise
     finally:
-        current.phases.append(
-            PhaseRecord(
-                phase=name.value,
-                status=mark.outcome.value,
-                offset_ms=_milliseconds(current.started, started),
-                elapsed_ms=_milliseconds(started, perf_counter_ns()),
-                capability=mark.capability if mark.capability in CAPABILITIES else None,
-            )
+        _PHASE.reset(token)
+        record = PhaseRecord(
+            phase=name.value,
+            status=mark.outcome.value,
+            offset_ms=_milliseconds(current.started, started),
+            elapsed_ms=_milliseconds(started, perf_counter_ns()),
+            capability=mark.capability if mark.capability in CAPABILITIES else None,
         )
+        current.phases.append(record)
+        if span is not None:
+            _finish_observation(span, dict(record), mark.outcome.value)
 
 
 def finish_as(outcome: Outcome) -> None:
@@ -148,7 +165,11 @@ def finish_as(outcome: Outcome) -> None:
 
 def active_traceparent() -> str | None:
     current = _CURRENT.get()
-    return current.traceparent if current is not None else None
+    if current is None or current.traceparent is None:
+        return None
+    if (span := _PHASE.get()) is not None:
+        return f"00-{current.traceparent.split('-')[1]}-{span.id}-01"
+    return current.traceparent
 
 
 class Recorder:
@@ -164,21 +185,31 @@ class Recorder:
         self._sinks = sinks
         self._failed: set[int] = set()
         self._session_id = uuid4().hex
-        self._kind: RunKind = "voice" if kind == "voice" else "console"
+        self._kind = kind
         self._model = model if model in {"base", "small"} else None
         self._lock = Lock()
         self._langfuse = langfuse
 
     @contextmanager
-    def turn(self, *, wake: bool = False) -> Iterator[None]:
+    def turn(
+        self, *, wake: bool = False, narration_of: str | None = None
+    ) -> Iterator[None]:
         run = Run()
-        observation = None
+        trace_id = run.run_id
+        context = {"trace_id": trace_id}
+        name = "mole.telegram" if self._kind == "telegram" else "mole.turn"
+        if narration_of is not None:
+            # A deferred playback worker continues the request that produced its text.
+            _, trace_id, parent_id, _ = narration_of.split("-")
+            context = {"trace_id": trace_id, "parent_span_id": parent_id}
+            name = "mole.narration"
         if self._langfuse is not None:
-            observation = self._langfuse.begin(run.run_id, self._session_id)
-            if observation is not None:
+            run.observation = self._langfuse.begin(context, self._session_id, name)
+            if run.observation is not None:
                 # FastAPI continues only an explicitly exported turn.
-                run.traceparent = f"00-{run.run_id}-{observation.id}-01"
+                run.traceparent = f"00-{trace_id}-{run.observation.id}-01"
         token = _CURRENT.set(run)
+        phase_token = _PHASE.set(None)
         try:
             yield
         except KeyboardInterrupt:
@@ -188,14 +219,15 @@ class Recorder:
             run.outcome = Outcome.ERROR
             raise
         finally:
+            _PHASE.reset(phase_token)
             _CURRENT.reset(token)
             record = TraceRecord(
                 schema_version=1,
                 session_id=self._session_id,
                 run_id=run.run_id,
                 kind=self._kind,
-                trigger="console"
-                if self._kind == "console"
+                trigger=self._kind
+                if self._kind != "voice"
                 else ("wake" if wake else "push_to_talk"),
                 backend="faster-whisper" if self._model else "deterministic",
                 model=self._model,
@@ -204,8 +236,8 @@ class Recorder:
                 phases=run.phases,
             )
             self._publish(record)
-            if self._langfuse is not None and observation is not None:
-                self._langfuse.finish(observation, record)
+            if run.observation is not None:
+                _finish_observation(run.observation, dict(record), record["status"])
 
     def _publish(self, record: TraceRecord) -> None:
         with self._lock:
@@ -239,11 +271,11 @@ class LangfuseSink:
         self._sdk = sdk
         self._client = client
 
-    def begin(self, run_id: str, session_id: str) -> Any:
+    def begin(self, context: dict[str, str], session_id: str, name: str) -> Any:
         def start() -> Any:
             with self._sdk.propagate_attributes(session_id=session_id):
                 return self._client.start_observation(
-                    name="mole.turn", as_type="span", trace_context={"trace_id": run_id}
+                    name=name, as_type="chain", trace_context=context
                 )
 
         try:
@@ -252,23 +284,25 @@ class LangfuseSink:
             LOGGER.warning("No se pudo iniciar la traza de Langfuse.")
             return None
 
-    def finish(self, span: Any, record: TraceRecord) -> None:
-        try:
-            try:
-                span.update(
-                    metadata=record,
-                    level="ERROR" if record["status"] == Outcome.ERROR else "DEFAULT",
-                )
-            finally:
-                span.end()
-        except Exception:  # noqa: BLE001
-            LOGGER.warning("No se pudo cerrar la traza de Langfuse.")
-
     def flush(self) -> None:
         try:
             self._client.flush()
         except Exception:  # noqa: BLE001
             LOGGER.warning("No se pudieron enviar las métricas pendientes a Langfuse.")
+
+
+def _finish_observation(span: Any, metadata: dict[str, Any], status: str) -> None:
+    try:
+        try:
+            span.update(
+                metadata=metadata,
+                level="ERROR" if status == Outcome.ERROR else "DEFAULT",
+                status_message=status,
+            )
+        finally:
+            span.end()
+    except Exception:  # noqa: BLE001
+        LOGGER.warning("No se pudo cerrar una observación de Langfuse.")
 
 
 def langfuse_sink() -> LangfuseSink | None:
@@ -323,7 +357,7 @@ def langfuse_sink() -> LangfuseSink | None:
             release="mole-local",
             timeout=2,
             tracer_provider=provider,
-            should_export_span=lambda span: span.name == "mole.turn",
+            should_export_span=lambda span: span.name in CLIENT_SPANS,
         )
     except Exception:  # noqa: BLE001
         LOGGER.warning("Langfuse no está disponible. Se guardarán métricas locales.")

@@ -25,7 +25,7 @@ class ResearchRequest(BaseModel):
     consulta: str = Field(min_length=3, max_length=256)
 
 
-@observe_provider("openclaw")
+@observe_provider("openclaw", role="search")
 def search(payload: dict) -> dict:
     # This gateway has its own token and no access to the primary agent workspace.
     return provider_json(
@@ -36,7 +36,7 @@ def search(payload: dict) -> dict:
     )
 
 
-@observe_provider("groq_directo", model=GROQ_MODEL)
+@observe_provider("groq_directo", model=GROQ_MODEL, role="summarize")
 def summarize(messages: list[dict[str, str]]) -> str:
     payload = {
         "model": GROQ_MODEL,
@@ -83,7 +83,7 @@ async def investigate(request: Request) -> dict:
     if not slot.acquire(blocking=False):
         raise HTTPException(503, "Ya hay una búsqueda en curso.")
     try:
-        with observe_request(request.headers.get("traceparent")):
+        with observe_request(request.headers.get("traceparent"), "research"):
             return await run_in_threadpool(research.run, args.consulta)
     except (ResearchUnavailable, ProviderError, OSError, IndexError):
         raise HTTPException(

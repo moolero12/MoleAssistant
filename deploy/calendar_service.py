@@ -4,6 +4,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 from pathlib import Path
@@ -380,10 +381,14 @@ class CalendarService:
         zone: tzinfo,
         *,
         fallback: Callable[[dict], dict] | None = None,
+        observe: Callable[[str], AbstractContextManager[None]] = lambda _: (
+            nullcontext()
+        ),
     ) -> None:
         self._google = google
         self._interpret = interpret
         self._fallback = fallback
+        self._observe = observe
         self._zone = zone
         self._drafts: dict[str, tuple[float, NewEvent | CancelTarget]] = {}
         self._lock = Lock()
@@ -394,7 +399,8 @@ class CalendarService:
         credentials = self._google.credentials()
         now = datetime.now(self._zone)
         if not create and not answers and (day := daily_listing(text, now)) is not None:
-            return {"text": self._google.list(credentials, day), "draft": None}
+            with self._observe("calendar.local_date"):
+                return self._list(credentials, day)
         decision = self._interpret_request(
             text, "create" if create else "list", now, answers
         )
@@ -407,7 +413,7 @@ class CalendarService:
         ):
             raise CalendarFailure("Invalid calendar bounds")
         if isinstance(decision, Listing):
-            return {"text": self._google.list(credentials, decision), "draft": None}
+            return self._list(credentials, decision)
         if not isinstance(decision, NewEvent):
             raise CalendarFailure("Invalid event operation")
         if decision.start <= now:
@@ -440,6 +446,10 @@ class CalendarService:
             "draft": self._save_draft(decision),
         }
 
+    def _list(self, credentials: Credentials, bounds: Listing) -> CalendarResult:
+        with self._observe("google_calendar.list"):
+            return {"text": self._google.list(credentials, bounds), "draft": None}
+
     def prepare_cancel(
         self, text: str, answers: list[dict[str, str]] | None = None
     ) -> CalendarResult:
@@ -463,7 +473,8 @@ class CalendarService:
                 "draft": None,
                 "clarify": True,
             }
-        message, event = self._google.find_cancellation(credentials, decision)
+        with self._observe("google_calendar.find"):
+            message, event = self._google.find_cancellation(credentials, decision)
         if event is None:
             if isinstance(message, Clarification):
                 return {"text": message.question, "draft": None, "clarify": True}
@@ -502,7 +513,8 @@ class CalendarService:
             if self._fallback is None:
                 raise
         # A second interpreter proposes typed details. It never uses Google credentials or writes events.
-        return self._decision(self._fallback(request))
+        with self._observe("calendar.fallback"):
+            return self._decision(self._fallback(request))
 
     def _save_draft(self, event: NewEvent | CancelTarget) -> str:
         identifier = uuid4().hex
@@ -525,14 +537,16 @@ class CalendarService:
         event = draft[1]
         # A confirmation consumes its immutable draft before any external write.
         if isinstance(event, CancelTarget):
-            self._google.delete(credentials, event)
+            with self._observe("google_calendar.delete"):
+                self._google.delete(credentials, event)
             return {
                 "text": f"He borrado «{event.title}» de Google Calendar.",
                 "draft": None,
             }
         if event.start <= datetime.now(self._zone):
             raise DraftExpired("Calendar preview expired")
-        self._google.insert(credentials, event, identifier)
+        with self._observe("google_calendar.create"):
+            self._google.insert(credentials, event, identifier)
         return {
             "text": f"He guardado el evento «{clean_title(event.title)}» en Google Calendar.",
             "draft": None,

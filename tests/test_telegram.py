@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -7,6 +8,7 @@ from mole.commands.contracts import CalendarAnswer, Reply
 from mole.commands.engine import CommandEngine, CommandSession
 from mole.telegram_api import Telegram, TelegramError
 from mole.telegram_bot import ALLOWED, Bot, NoDesktop, Peer, State, chunks
+from mole.telemetry import Recorder, TraceRecord
 
 NOW = 10_000
 
@@ -105,6 +107,35 @@ def test_voice_limits_and_windows_actions(tmp_path: Path) -> None:
     api.voice.assert_not_called()
     bot.process(update(2, text="Abre la calculadora"))
     assert "no está disponible en Telegram" in api.send.call_args.args[1]
+
+
+def test_only_owner_messages_get_a_sanitized_telegram_trace(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    assert state.pair(Peer(123, 123), state.new_code(NOW), NOW)
+    api = Mock()
+    api.voice.return_value = b"OggS-private-audio"
+    records: list[TraceRecord] = []
+    session = CommandSession(CommandEngine(NoDesktop(), allowed=ALLOWED))
+    bot = Bot(
+        api,
+        state,
+        session.handle,
+        Mock(return_value="hola"),
+        lambda: NOW,
+        recorder=Recorder(records.append, kind="telegram"),
+    )
+    voice = {"duration": 3, "file_id": "private-file"}
+    bot.process(update(1, peer=99, voice=voice))
+    assert not records
+    bot.process(update(2, voice=voice))
+    (record,) = records
+    assert record["kind"] == "telegram"
+    assert [item["phase"] for item in record["phases"]][:2] == [
+        "capture",
+        "transcription",
+    ]
+    assert record["phases"][-1]["phase"] == "delivery"
+    assert "private" not in json.dumps(record)
 
 
 def test_download_stays_on_telegram_and_rejects_path_traversal(

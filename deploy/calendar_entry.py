@@ -22,7 +22,12 @@ from calendar_service import (
     GoogleCalendar,
 )
 from fastapi import Depends, HTTPException, Request
-from mole_api_observability import observe_provider, observe_request, record_usage
+from mole_api_observability import (
+    observe_provider,
+    observe_request,
+    observe_tool,
+    record_usage,
+)
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -60,12 +65,16 @@ async def bounded_json(request: Request) -> bytes:
 @observe_provider("openclaw")
 def interpret(payload: dict) -> dict:
     try:
-        return provider_json(
+        result = provider_json(
             OPENCLAW_URL,
             credential("openclaw-env").split("=", 1)[1],
             payload,
             timeout=8,
         )
+        record_usage(result.get("usage"))
+        if result.get("status") != "completed":
+            raise CalendarFailure("OpenClaw did not finish")
+        return result
     except (ProviderError, OSError, IndexError):
         raise CalendarFailure("OpenClaw is unavailable") from None
 
@@ -140,6 +149,7 @@ service = CalendarService(
     interpret,
     zone,
     fallback=interpret_backup,
+    observe=observe_tool,
 )
 
 
@@ -164,7 +174,10 @@ async def prepare(request: Request) -> CalendarResult:
     except ValidationError:
         raise HTTPException(422, "Petición de calendario inválida.") from None
     try:
-        with observe_request(request.headers.get("traceparent")):
+        with observe_request(
+            request.headers.get("traceparent"),
+            "calendar.prepare" if args.crear else "calendar.list",
+        ):
             result = await run_in_threadpool(
                 service.prepare, args.texto, args.crear, exchanges(args)
             )
@@ -180,7 +193,9 @@ async def prepare_cancel(request: Request) -> CalendarResult:
     except ValidationError:
         raise HTTPException(422, "Petición de calendario inválida.") from None
     try:
-        with observe_request(request.headers.get("traceparent")):
+        with observe_request(
+            request.headers.get("traceparent"), "calendar.cancel_preview"
+        ):
             result = await run_in_threadpool(
                 service.prepare_cancel, args.texto, exchanges(args)
             )
@@ -196,7 +211,7 @@ async def confirm(request: Request) -> dict[str, str | None]:
     except ValidationError:
         raise HTTPException(422, "Confirmación de calendario inválida.") from None
     try:
-        with observe_request(request.headers.get("traceparent")):
+        with observe_request(request.headers.get("traceparent"), "calendar.confirm"):
             return await run_in_threadpool(service.confirm, args.borrador)
     except DraftExpired:
         raise HTTPException(409, "La propuesta ya no está disponible.") from None
