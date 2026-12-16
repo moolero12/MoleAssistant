@@ -5,7 +5,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, time, timedelta, tzinfo
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -21,13 +21,30 @@ ZONE_NAME = "Europe/Madrid"
 GOOGLE_EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 MAX_BODY = 128 * 1024
+DAY_OFFSETS = {"hoy": 0, "manana": 1, "pasado manana": 2}
+DAY_REQUEST = (
+    r"(?:(?:dime|mira(?:me)?|muestra(?:me)?|consulta) )?"
+    r"(?:que (?:(?:eventos|citas|reuniones|planes) )?(?:tengo|hay)(?: programado| agendado)?|"
+    r"(?:los )?(?:eventos|citas|reuniones)|(?:mi |la )?agenda)"
+)
+CALENDAR_LOCATION = (
+    r"(?: en (?:mi |el |la |google )?(?:calendario(?: de google)?|calendar|agenda))?"
+)
+RELATIVE_DAY = r"(hoy|manana|pasado manana)"
+DAY_QUERY = re.compile(
+    rf"(?:{DAY_REQUEST}{CALENDAR_LOCATION}(?: (?:de|para))? {RELATIVE_DAY}{CALENDAR_LOCATION}"
+    rf"|{RELATIVE_DAY} {DAY_REQUEST}{CALENDAR_LOCATION})"
+)
 OPENCLAW_INSTRUCTIONS = """Interpreta una sola petición de calendario en castellano.
 No ejecutes herramientas ni confirmes que se ha escrito nada. Devuelve únicamente
 un objeto JSON. Para una consulta devuelve {"kind":"list","start":...,"end":...}.
 Para crear un evento devuelve {"kind":"create","title":...,"start":...,"end":...}.
 Para cancelar devuelve {"kind":"cancel","title":...,"start":...,"end":...}.
-Usa fechas ISO 8601 con offset de Europe/Madrid. Consulta sin rango: hoy y los
-próximos seis días, desde ahora. Para crear, requiere título, fecha y hora claros.
+Usa fechas ISO 8601 con offset de Europe/Madrid. Respeta las fechas explícitas:
+un solo día va de su medianoche a la medianoche siguiente, salvo que se pida
+una hora o parte del día. Solo si no se indica ningún rango, consulta desde
+ahora hasta el final de los próximos seis días. Para crear, requiere título,
+fecha y hora claros.
 Si no se indica duración, usa 30 minutos. Para cancelar, conserva las palabras
 del título que dijo la persona y usa el día solicitado. Si da una hora, busca
 desde esa hora hasta un minuto después. Pide el título y el día si faltan.
@@ -142,6 +159,20 @@ def title_words(text: str) -> str:
     )
 
 
+def daily_listing(text: str, now: datetime) -> Listing | None:
+    # A full match leaves multi-day requests and partial days to the interpreter.
+    words = title_words(text).removeprefix("por favor ").removesuffix(" por favor")
+    match = DAY_QUERY.fullmatch(words.removeprefix("mole "))
+    if match is None:
+        return None
+    date = now.date() + timedelta(days=DAY_OFFSETS[match[1] or match[2]])
+    return Listing(
+        kind="list",
+        start=datetime.combine(date, time.min, tzinfo=now.tzinfo),
+        end=datetime.combine(date + timedelta(days=1), time.min, tzinfo=now.tzinfo),
+    )
+
+
 class GoogleCalendar:
     def __init__(self, path: Path, zone: tzinfo) -> None:
         self._path = path
@@ -194,7 +225,17 @@ class GoogleCalendar:
             raise CalendarFailure("Invalid Google event data") from None
         if result.get("nextPageToken"):
             lines.append("Hay más eventos en ese periodo.")
-        period = f"Del {display_time(bounds.start, self._zone)} al {display_time(bounds.end, self._zone)}."
+        start, end = (
+            bounds.start.astimezone(self._zone),
+            bounds.end.astimezone(self._zone),
+        )
+        if (
+            start.time() == end.time() == time.min
+            and end.date() == start.date() + timedelta(days=1)
+        ):
+            period = f"Agenda del {start:%d/%m/%Y}."
+        else:
+            period = f"Del {display_time(start, self._zone)} al {display_time(end, self._zone)}."
         return period + (
             "\n\n" + "\n".join(lines) if lines else " No tienes eventos en ese periodo."
         )
@@ -352,6 +393,8 @@ class CalendarService:
     ) -> CalendarResult:
         credentials = self._google.credentials()
         now = datetime.now(self._zone)
+        if not create and not answers and (day := daily_listing(text, now)) is not None:
+            return {"text": self._google.list(credentials, day), "draft": None}
         decision = self._interpret_request(
             text, "create" if create else "list", now, answers
         )

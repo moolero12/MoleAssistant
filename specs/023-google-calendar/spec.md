@@ -1,5 +1,9 @@
 # Google Calendar through OpenClaw
 
+For a simple agenda request for today, tomorrow or the day after tomorrow,
+FastAPI queries that local day only. It uses midnight to the next midnight
+in Europe/Madrid, including on daylight-saving transition days.
+
 M.O.L.E. recognizes requests such as «¿Qué tengo mañana?» and «Agenda una
 reunión mañana a las diez durante media hora». FastAPI asks the dedicated
 OpenClaw calendar agent to interpret the utterance in Europe/Madrid. The

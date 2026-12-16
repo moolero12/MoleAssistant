@@ -1,9 +1,10 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from email.message import Message
 from unittest.mock import Mock, call
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 
@@ -17,9 +18,12 @@ from deploy.calendar_service import (
     GoogleCalendar,
     Listing,
     NewEvent,
+    daily_listing,
 )
+from mole.commands.calendar_intents import calendar_intent
 from mole.commands.contracts import CalendarAnswer, ClarificationAnswer
 from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.intents import normalize
 
 
 def model_output(decision: dict) -> dict:
@@ -64,7 +68,7 @@ def test_openclaw_cannot_turn_a_calendar_read_into_a_write():
     decide = Mock(return_value=model_output(event_decision()))
     service = CalendarService(google, decide, UTC)
     with pytest.raises(CalendarFailure):
-        service.prepare("¿Qué tengo mañana?", False)
+        service.prepare("¿Qué tengo esta semana?", False)
     google.insert.assert_not_called()
     google.list.assert_not_called()
 
@@ -84,7 +88,7 @@ def test_calendar_read_uses_backup_when_openclaw_fails_or_returns_the_wrong_acti
     list_decision = {key: event[key] for key in ("start", "end")} | {"kind": "list"}
     backup = Mock(return_value=model_output(list_decision))
     service = CalendarService(google, primary, UTC, fallback=backup)
-    assert service.prepare("¿Qué tengo mañana?", False) == {
+    assert service.prepare("¿Qué tengo esta semana?", False) == {
         "text": "Agenda de prueba.",
         "draft": None,
     }
@@ -92,6 +96,75 @@ def test_calendar_read_uses_backup_when_openclaw_fails_or_returns_the_wrong_acti
     google.list.assert_called_once()
     google.insert.assert_not_called()
     google.delete.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("¿Qué tengo mañana?", 29),
+        ("Mírame la agenda de mañana en Google Calendar", 29),
+        ("¿Qué tengo programado en mi calendario mañana?", 29),
+        ("Mañana, ¿qué tengo?", 29),
+        ("Dime qué tengo hoy", 28),
+        ("¿Qué citas tengo pasado mañana?", 30),
+    ],
+)
+def test_daily_agenda_uses_midnight_boundaries_in_the_calendar_zone(
+    text: str, day: int
+):
+    madrid = timezone(timedelta(hours=1))
+    now = datetime(2026, 3, 28, 19, 30, tzinfo=madrid)
+    window = daily_listing(text, now)
+    assert window is not None
+    assert window.start == datetime(2026, 3, day, tzinfo=madrid)
+    assert window.end == datetime(2026, 3, day + 1, tzinfo=madrid)
+
+
+def test_daily_agenda_uses_both_local_midnights_on_the_dst_change():
+    try:
+        madrid = ZoneInfo("Europe/Madrid")
+    except ZoneInfoNotFoundError:
+        pytest.skip("System timezone database is unavailable on this host")
+    window = daily_listing(
+        "¿Qué tengo mañana?", datetime(2026, 3, 28, 19, 30, tzinfo=madrid)
+    )
+    assert window is not None
+    assert window.start == datetime(2026, 3, 29, tzinfo=madrid)
+    assert window.end == datetime(2026, 3, 30, tzinfo=madrid)
+    assert window.end.astimezone(UTC) - window.start.astimezone(UTC) == timedelta(
+        hours=23
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "¿Qué tengo de mañana al viernes?",
+        "¿Qué tengo mañana por la tarde?",
+        "¿Qué tengo esta semana?",
+    ],
+)
+def test_daily_shortcut_does_not_override_a_more_specific_range(text: str):
+    assert daily_listing(text, datetime.now(UTC)) is None
+
+
+def test_tomorrows_agenda_bypasses_both_models():
+    google, primary, backup = Mock(), Mock(), Mock()
+    google.list.return_value = "Agenda de mañana."
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("¿Qué tengo mañana?", False)["text"] == "Agenda de mañana."
+    primary.assert_not_called()
+    backup.assert_not_called()
+    bounds = google.list.call_args.args[1]
+    assert bounds.end - bounds.start == timedelta(days=1)
+
+
+def test_day_first_agenda_routes_without_mistaking_an_unrelated_topic():
+    text = "Mañana, ¿qué tengo en mi calendario?"
+    result = calendar_intent(normalize(text), text)
+    assert result is not None and result.name == "list_calendar_events"
+    text = "Mañana, ¿qué hay de noticias?"
+    assert calendar_intent(normalize(text), text) is None
 
 
 def test_backup_can_only_prepare_an_event_pending_confirmation() -> None:
