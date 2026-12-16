@@ -140,6 +140,7 @@ try {
         $extras += '--extra', 'voice'
         $talkOptions = @('--commands', '--prepare-models') + $notesOptions + $observeOptions
         if ($notesOptions.Count -gt 0) {
+            $talkOptions += '--remote-calendar'
             try {
                 # Speech uses a separate loopback forward so it cannot block notes setup.
                 $speechTunnel = Open-SshForward 18891

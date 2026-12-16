@@ -56,6 +56,9 @@ def parser() -> argparse.ArgumentParser:
         help="Genera respuestas habladas en el VPS.",
     )
     talk.add_argument(
+        "--remote-calendar", action="store_true", help="Habilita Google Calendar."
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -164,7 +167,13 @@ def main(argv: list[str] | None = None) -> int:
                 respond = None
                 timers = None
                 timer_notice = None
-                if args.commands or args.remote_notes or args.remote_speech:
+                if (
+                    args.commands
+                    or args.remote_notes
+                    or args.remote_speech
+                    or args.remote_calendar
+                ):
+                    from .commands.calendar import FastApiCalendar
                     from .commands.contracts import Reply
                     from .commands.engine import CommandEngine, CommandSession
                     from .commands.notes import FastApiNotes
@@ -200,6 +209,9 @@ def main(argv: list[str] | None = None) -> int:
                                 if args.remote_notes
                                 else None,
                                 timers=timers,
+                                calendar=FastApiCalendar.from_environment()
+                                if args.remote_calendar
+                                else None,
                             )
                         ),
                         args.audio_dir,

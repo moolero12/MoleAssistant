@@ -141,6 +141,13 @@ microphone or speaker is busy, the reminder audio waits its turn. The panel
 shows exact countdowns offline. With VPS speech enabled, Mole can also say
 the exact remaining time aloud.
 
+## Google Calendar
+
+Say «¿Qué tengo mañana?» to read your agenda or «Agenda una reunión mañana
+a las diez» to prepare an event. Review the title and time before saying
+«Sí» to add it to your primary calendar. See the [calendar setup](specs/023-google-calendar/plan.md)
+to authorize your Google account.
+
 ## VPS notes from Windows
 
 With the SSH alias `vps-codex` available, the normal launcher connects to the
