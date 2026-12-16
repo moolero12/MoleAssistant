@@ -62,6 +62,26 @@ def test_speech_text_removes_markdown_and_keeps_the_reply_together() -> None:
     assert speech_text("**Hola.**\n- Otra pregunta.") == "Hola.\nOtra pregunta."
 
 
+def test_speech_text_reads_structured_agenda_in_spanish() -> None:
+    assert speech_text(
+        "## Agenda\n\n1. 17/12/2026 a las 09:30 · **Presentación**\n"
+        "2. 18/12/2026 a las 01:15 · Revisión"
+    ) == (
+        "Agenda.\n"
+        "diecisiete de diciembre de dos mil veintiséis a las nueve y media. Presentación.\n"
+        "dieciocho de diciembre de dos mil veintiséis a la una y cuarto. Revisión."
+    )
+
+
+def test_speech_text_keeps_link_labels_and_expands_source_names() -> None:
+    assert (
+        speech_text(
+            "## Siguiente paso\n- Consulta [las notas](https://example.com) en `decisiones.md`."
+        )
+        == "Siguiente paso.\nConsulta las notas en decisiones punto eme de."
+    )
+
+
 def test_local_clip_has_priority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

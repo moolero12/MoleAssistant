@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from http.client import HTTPException, HTTPResponse
@@ -14,18 +13,13 @@ from urllib.request import ProxyHandler, Request, build_opener
 from ..local_audio import play_pcm_stream
 from ..telemetry import Outcome, Phase, phase
 from ..voice import VoiceError
+from .narration import speech_text
 from .notes import NoRedirect
 
 ENDPOINT = "http://127.0.0.1:18891/voz"
 MAX_WAV_BYTES = 16 * 1024 * 1024
 PCM_MEDIA_TYPE = "audio/pcm; rate=24000; channels=1; format=s16le"
 PCM_BLOCK_BYTES = 3840
-
-
-def speech_text(text: str) -> str:
-    # Keep paragraph breaks for the synthesizer while stripping visible Markdown.
-    text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|[-*]\s+)", "", text)
-    return text.replace("**", "").replace("`", "").strip()
 
 
 def _pcm_chunks(response: HTTPResponse, stop: Event) -> Iterator[bytes]:

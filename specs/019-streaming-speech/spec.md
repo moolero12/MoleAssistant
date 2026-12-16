@@ -19,6 +19,9 @@ result are independent of speech availability.
 - **FR-005** The buffered WAV endpoint remains compatible with existing clients.
   The server processes one synthesis at a time and bounds input, output and
   synthesis time. Client disconnects release the model slot.
+- **FR-006** Both speech requests use a separate narration string. Convert
+  headings, list items, dates and times to Spanish phrasing with clear pauses.
+  Keep the displayed response and the order and meaning of the spoken content.
 
 ## Acceptance
 
