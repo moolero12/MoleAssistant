@@ -27,6 +27,7 @@ from .contracts import (
     TimerTarget,
     Volume,
 )
+from .help_text import capability_help
 from .intents import normalize
 from .timer_intents import duration_seconds, number_value, resolve_timer
 
@@ -63,10 +64,6 @@ APP_REPLIES = {
     "calculator": Reply("He abierto la calculadora.", "apps.calculator_opened"),
     "vscode": Reply("He abierto Visual Studio Code.", "apps.vscode_opened"),
 }
-HELP = Reply(
-    "Puedo abrir el navegador, la calculadora y Visual Studio Code, ajustar el sonido o volver a la espera.",
-    "help.capabilities",
-)
 
 
 def desktop_capabilities(
@@ -103,7 +100,9 @@ def desktop_capabilities(
             Arguments,
             lambda _: Reply("Hola. ¿Qué necesitas?", "greeting.hello"),
         ),
-        "help": capability("Explica qué puedes hacer.", Arguments, lambda _: HELP),
+        "help": capability(
+            "Explica qué puedes hacer.", Arguments, lambda _: capability_help(registry)
+        ),
         "open_app": capability(
             "Abre el navegador, la calculadora o VS Code.", OpenApp, open_app
         ),
@@ -151,48 +150,12 @@ def desktop_capabilities(
             summarize_notes,
             announce_wait=True,
         )
-        registry["help"] = capability(
-            "Explica qué puedes hacer.",
-            Arguments,
-            lambda _: Reply(
-                f"{HELP.text} También puedes decir «resume las notas del proyecto».",
-                None,
-            ),
-        )
     if timers is not None:
         registry.update(timer_capabilities(timers))
-        existing_help = registry["help"]
-
-        def explain(args: Arguments) -> Reply:
-            help_text = existing_help.handler(args).text
-            text = f"{help_text} También puedo poner y consultar temporizadores."
-            return Reply(text, HELP.clip, speech_text=text)
-
-        registry["help"] = capability(existing_help.description, Arguments, explain)
     if calendar is not None:
         registry.update(calendar_capabilities(calendar))
-        calendar_help = registry["help"]
-
-        def explain_calendar(args: Arguments) -> Reply:
-            help_text = calendar_help.handler(args).text
-            text = f"{help_text} También puedo consultar Google Calendar, preparar eventos y cancelar los personales."
-            return Reply(text, HELP.clip, speech_text=text)
-
-        registry["help"] = capability(
-            calendar_help.description, Arguments, explain_calendar
-        )
     if research is not None:
         registry["research_web"] = web_capability(research)
-        previous_help = registry["help"]
-
-        def explain_web(args: Arguments) -> Reply:
-            text = (
-                previous_help.handler(args).text
-                + " También puedo buscar información en internet."
-            )
-            return Reply(text, HELP.clip, speech_text=text)
-
-        registry["help"] = capability(previous_help.description, Arguments, explain_web)
     return registry
 
 

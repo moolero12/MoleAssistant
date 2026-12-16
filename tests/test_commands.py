@@ -170,7 +170,9 @@ def test_reply_clips_are_in_the_project_catalog() -> None:
     clips = {
         item["id"] for item in json.loads(catalog.read_text(encoding="utf-8"))["clips"]
     }
-    session = CommandSession(CommandEngine(Mock()))
+    from mole.timers import Timers
+
+    session = CommandSession(CommandEngine(Mock(), timers=Timers()))
     for text in (
         "Hola",
         "Ayuda",

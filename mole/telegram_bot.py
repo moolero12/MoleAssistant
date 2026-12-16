@@ -16,6 +16,7 @@ from .chat_markdown import markdown_runs
 from .commands.calendar import FastApiCalendar
 from .commands.contracts import Reply
 from .commands.engine import CommandEngine, CommandSession
+from .commands.help_text import capability_help
 from .commands.intents import normalize
 from .commands.interpretation import FastApiClassifier
 from .commands.notes import FastApiNotes
@@ -27,10 +28,6 @@ from .voice import VoiceError
 LOG = logging.getLogger(__name__)
 MAX_VOICE_SECONDS = 30
 MAX_MESSAGE_AGE = 180
-HELP = (
-    "Soy M.O.L.E. Puedes escribirme o enviarme una nota de voz de hasta treinta segundos. "
-    "Prueba «¿Qué tengo mañana?», «Resume las notas del proyecto» o «Busca en internet las novedades de FastAPI»."
-)
 ALLOWED = frozenset(
     {
         "greet",
@@ -42,6 +39,10 @@ ALLOWED = frozenset(
         "prepare_calendar_cancellation",
         "confirm_calendar_event",
     }
+)
+HELP = (
+    "Soy M.O.L.E. Puedes escribirme o enviarme una nota de voz de hasta treinta segundos.\n\n"
+    + "".join(run.text for run in markdown_runs(capability_help(ALLOWED).text)).strip()
 )
 
 
@@ -230,7 +231,11 @@ class Bot:
             self.api.send(peer.chat_id, HELP)
             return
         reply = self.handle(text)
-        output = "".join(run.text for run in markdown_runs(reply.text)).strip()
+        output = (
+            "Esa acción no está disponible en Telegram. Escribe «ayuda» para ver qué puedes hacer aquí."
+            if reply.status == "denied"
+            else "".join(run.text for run in markdown_runs(reply.text)).strip()
+        )
         if reply.status == "confirm":
             output += "\n\nResponde «sí» para confirmar o «cancela»."
         for part in chunks(output):

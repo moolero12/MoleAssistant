@@ -104,7 +104,7 @@ def test_voice_limits_and_windows_actions(tmp_path: Path) -> None:
     assert "treinta segundos" in api.send.call_args.args[1]
     api.voice.assert_not_called()
     bot.process(update(2, text="Abre la calculadora"))
-    assert "autorizada" in api.send.call_args.args[1]
+    assert "no está disponible en Telegram" in api.send.call_args.args[1]
 
 
 def test_download_stays_on_telegram_and_rejects_path_traversal(
