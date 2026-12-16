@@ -9,8 +9,11 @@ It reads the calendar credentials from `/etc/mole-calendar/google.json`.
 On the VPS gateway, provision the `calendar` agent with
 `agents.ownership = "explicit"`. Set both
 `agents.defaults.authInheritance.agentId` and
-`agents.defaults.systemAgent.agentId` to `main` so notes keep the default
-agent. Set the calendar workspace to the empty directory
+`agents.defaults.systemAgent.agentId` to `main`. Explicit ownership also
+requires the notes request in `/opt/mole-api/app.py` to select `openclaw/main`.
+Set `agents.entries.main.workspace` to the existing read-only `/opt/mole-demo`
+mount so the main agent can still read `decisiones.md` and `pendientes.md`.
+Set the calendar workspace to the empty directory
 `/home/node/.openclaw/workspace-calendar`. Keep `tools.fs.workspaceOnly` enabled
 and allow only `read` for the calendar agent. Keep that workspace free of
 personal data, credentials and links to other directories. An explicit tool
