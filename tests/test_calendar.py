@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta, timezone
 from email.message import Message
 from unittest.mock import Mock, call
@@ -20,10 +21,12 @@ from deploy.calendar_service import (
     NewEvent,
     daily_listing,
 )
+from mole.commands.calendar import FastApiCalendar
 from mole.commands.calendar_intents import calendar_intent
 from mole.commands.contracts import CalendarAnswer, ClarificationAnswer
 from mole.commands.engine import CommandEngine, CommandSession
 from mole.commands.intents import normalize
+from mole.telemetry import LangfuseSink, Recorder, TraceRecord
 
 
 def model_output(decision: dict) -> dict:
@@ -33,6 +36,51 @@ def model_output(decision: dict) -> dict:
             {"content": [{"type": "output_text", "text": json.dumps(decision)}]},
         ],
     }
+
+
+@pytest.mark.parametrize(
+    ("demo", "kind", "question", "expected"),
+    [
+        (True, "voice", "¿Qué tengo mañana?", True),
+        (False, "voice", "¿Qué tengo mañana?", False),
+        (True, "telegram", "¿Qué tengo mañana?", False),
+        (True, "voice", "¿Qué tengo mañana con Persona Privada?", False),
+        (True, "voice", "¿Qué tengo mañana? Evento único", False),
+    ],
+)
+def test_calendar_demo_projects_only_a_daily_read(
+    monkeypatch, demo, kind, question, expected
+) -> None:
+    calendar = FastApiCalendar("unused")
+    answer = CalendarAnswer(
+        text=(
+            "Agenda del 17/12/2026.\n\n- 09:30 · Título privado\n"
+            "- 16:00 · Datos privados\nHay más eventos en ese periodo."
+        )
+    )
+    monkeypatch.setattr(calendar, "_post", Mock(return_value=answer))
+    client = Mock()
+    sdk = Mock()
+    sdk.propagate_attributes.return_value = nullcontext()
+    records: list[TraceRecord] = []
+    sink = LangfuseSink(sdk, client, calendar_demo=demo)
+    with Recorder(records.append, langfuse=sink, kind=kind).turn():
+        assert calendar.prepare(question, create=False, answers=[]) == answer
+    root = client.start_observation.return_value
+    if expected:
+        root.start_observation.assert_called_once_with(
+            name="mole.calendar.demo_exchange", input=question
+        )
+        projection = root.start_observation.return_value.update.call_args.kwargs
+        assert projection["output"] == {
+            "fecha": "17/12/2026",
+            "eventos_mostrados": 2,
+            "hay_mas_eventos": True,
+        }
+    else:
+        root.start_observation.assert_not_called()
+    assert "privad" not in str(client.mock_calls).lower()
+    assert question not in json.dumps(records, ensure_ascii=False)
 
 
 def event_decision() -> dict:
