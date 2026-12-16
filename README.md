@@ -158,6 +158,13 @@ event. Verify the title and time before confirming its deletion. After Mole
 finishes reading a confirmation, say «sí» or «cancela» during the short
 listening window. With listening paused, use push-to-talk to answer.
 
+## Web research
+
+Say «Busca en internet qué ha cambiado en FastAPI». M.O.L.E. reads the
+summary and shows the public source URLs in the conversation. The
+[research deployment](specs/026-web-research/plan.md) describes the
+private VPS gateway and its search provider.
+
 ## VPS notes from Windows
 
 With the SSH alias `vps-codex` available, the normal launcher connects to the

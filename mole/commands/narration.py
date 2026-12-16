@@ -20,6 +20,9 @@ QUANTITY = re.compile(
     r"(?<![\w.,−+-])([−+-]?(?:[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,2}|[0-9]{1,9})"
     r"(?:[,.][0-9]{1,3})?)[ \t]*(%|€|kg|km|GB|MB|°C)(?!\w)"
 )
+BARE_NUMBER = re.compile(
+    r"(?<![\w/.,:+-])([−+-]?)([0-9]{1,9}(?:[.,][0-9]{1,9}){0,3})(?![\w/]|[.,:][0-9])"
+)
 WEB_LINK = re.compile(
     r"https?://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)"
     r"(?::[0-9]+)?(?:[/?#][^\s<>()]*)?"
@@ -249,6 +252,23 @@ def _web_link(match: re.Match[str]) -> str:
     return host + trailing
 
 
+def _spoken_digits(digits: str) -> str:
+    if digits.startswith("0") and len(digits) > 1:
+        return " ".join(_small_number(int(digit)) for digit in digits)
+    return _number(int(digits))
+
+
+def _bare_number(match: re.Match[str]) -> str:
+    sign, digits = match.groups()
+    prefix = {"-": "menos ", "−": "menos ", "+": "más "}.get(sign, "")
+    # Dotted versions and explicit decimals retain every component.
+    words = {".": "punto", ",": "coma"}
+    return prefix + " ".join(
+        words[part] if part in words else _spoken_digits(part)
+        for part in re.split(r"([.,])", digits)
+    )
+
+
 def speech_text(text: str) -> str:
     # Reuse the display parser for labels and structure, then add spoken pauses.
     plain = "".join(
@@ -267,6 +287,7 @@ def speech_text(text: str) -> str:
     plain = NAMED_DATE.sub(_named_date, plain)
     plain = TIME.sub(_time, DATE.sub(_date, plain))
     plain = QUANTITY.sub(_quantity, plain)
+    plain = BARE_NUMBER.sub(_bare_number, plain)
     plain = re.sub(r"\s+[·•]\s+", ". ", plain)
     plain = re.sub(r"\b(\w[\w-]*)\.md\b", r"\1 punto eme de", plain)
     plain = re.sub(r"\bVPS\b", "uve pe ese", plain)

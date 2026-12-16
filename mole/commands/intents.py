@@ -72,6 +72,14 @@ def normalize(text: str) -> str:
         return ""
     folded = unicodedata.normalize("NFKD", text.casefold())
     words = "".join(char for char in folded if not unicodedata.combining(char))
+    # ASR may use decimal notation. Preserve it until the duration parser.
+    words = re.sub(
+        r"(?<![\d.,])([1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?![\d.,])",
+        lambda match: match[0].replace(".", ""),
+        words,
+    )
+    words = re.sub(r"(?<=\d)[,.](?=\d)", " coma ", words)
+    words = re.sub(r"(?<!\w)[-−] *(?=\d)", " menos ", words)
     words = " ".join(re.sub(r"[^a-z0-9 ]", " ", words).split())
     # Only strip politeness and the assistant's name at utterance boundaries.
     words = words.removeprefix("por favor ").removesuffix(" por favor")
