@@ -18,6 +18,7 @@ from deploy.calendar_service import (
     Listing,
     NewEvent,
 )
+from mole.commands.contracts import CalendarAnswer, ClarificationAnswer
 from mole.commands.engine import CommandEngine, CommandSession
 
 
@@ -71,7 +72,9 @@ def test_openclaw_cannot_turn_a_calendar_read_into_a_write():
 def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
     presenter = Mock()
     identifier = "a" * 32
-    presenter.prepare.return_value = ("Ensayo mañana a las diez.", identifier)
+    presenter.prepare.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft=identifier
+    )
     presenter.confirm.return_value = "He guardado el evento."
     desktop = Mock()
     engine = CommandEngine(desktop, calendar=presenter)
@@ -82,7 +85,7 @@ def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
     presenter.prepare.assert_not_called()
     assert session.handle("Crea un evento para mañana: Ensayo.").status == "confirm"
     presenter.prepare.assert_called_once_with(
-        "Crea un evento para mañana: Ensayo.", create=True
+        "Crea un evento para mañana: Ensayo.", create=True, answers=[]
     )
     presenter.confirm.assert_not_called()
     session.handle("Cancela")
@@ -98,11 +101,13 @@ def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
 
 def test_calendar_agenda_and_direct_tool_cannot_apply_draft():
     presenter = Mock()
-    presenter.prepare.return_value = ("Tienes un ensayo mañana.", None)
+    presenter.prepare.return_value = CalendarAnswer(text="Tienes un ensayo mañana.")
     engine = CommandEngine(Mock(), calendar=presenter)
     session = CommandSession(engine)
     assert session.handle("¿Qué tengo mañana?").text == "Tienes un ensayo mañana."
-    assert presenter.prepare.call_args == call("¿Qué tengo mañana?", create=False)
+    assert presenter.prepare.call_args == call(
+        "¿Qué tengo mañana?", create=False, answers=[]
+    )
     direct = next(
         tool for tool in engine.tools() if tool.name == "confirm_calendar_event"
     )
@@ -195,7 +200,9 @@ def test_expired_cancellation_never_writes(monkeypatch):
 @pytest.mark.parametrize("answer", ["Cancela", "", "Abre la calculadora"])
 def test_automatic_confirmation_dismisses_without_executing_unrelated_speech(answer):
     calendar = Mock()
-    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", "a" * 32)
+    calendar.prepare_cancel.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft="a" * 32
+    )
     desktop = Mock()
     session = CommandSession(CommandEngine(desktop, calendar=calendar))
     assert session.handle("Cancela el evento Ensayo de mañana").status == "confirm"
@@ -208,12 +215,57 @@ def test_automatic_confirmation_dismisses_without_executing_unrelated_speech(ans
 def test_spoken_yes_uses_the_pending_calendar_draft():
     calendar = Mock()
     draft = "a" * 32
-    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", draft)
+    calendar.prepare_cancel.return_value = CalendarAnswer(
+        text="Ensayo mañana a las diez.", draft=draft
+    )
     calendar.confirm.return_value = "He borrado Ensayo."
     session = CommandSession(CommandEngine(Mock(), calendar=calendar))
     assert session.handle("Borra la cita Ensayo de mañana").status == "confirm"
     assert session.handle("Sí", confirmation_only=True).text == "He borrado Ensayo."
     calendar.confirm.assert_called_once_with(draft)
+
+
+def test_calendar_clarification_keeps_date_and_only_confirms_after_preview():
+    calendar = Mock()
+    draft = "a" * 32
+    title_question = "¿Qué título quieres ponerle al evento?"
+    calendar.prepare.side_effect = [
+        CalendarAnswer(text=title_question, clarify=True),
+        CalendarAnswer(text="Ensayo mañana a las diez.", draft=draft),
+    ]
+    session = CommandSession(CommandEngine(Mock(), calendar=calendar))
+    original = "Agenda un evento mañana a las diez"
+    assert session.handle(original).status == "clarify"
+    assert session.handle("Ensayo", confirmation_only=True).status == "confirm"
+    calendar.prepare.assert_called_with(
+        original,
+        create=True,
+        answers=[ClarificationAnswer(question=title_question, answer="Ensayo")],
+    )
+    calendar.confirm.assert_not_called()
+    session.handle("Sí", confirmation_only=True)
+    calendar.confirm.assert_called_once_with(draft)
+
+
+def test_server_asks_for_missing_title_and_combines_the_original_request_with_the_reply():
+    decide = Mock(
+        side_effect=[
+            model_output(event_decision() | {"title": "Evento"}),
+            model_output(event_decision()),
+        ]
+    )
+    google = Mock()
+    service = CalendarService(google, decide, UTC)
+    original = "Agenda un evento mañana a las diez"
+    prompt = service.prepare(original, True)
+    assert prompt["clarify"] is True
+    assert prompt["draft"] is None
+    answer = {"question": str(prompt["text"]), "answer": "Ensayo"}
+    assert service.prepare(original, True, [answer])["draft"]
+    model_input = json.loads(decide.call_args.args[0]["input"])
+    assert model_input["texto"] == original
+    assert model_input["aclaraciones"] == [answer]
+    google.insert.assert_not_called()
 
 
 @pytest.mark.parametrize(

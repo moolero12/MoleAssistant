@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from deploy.research_service import ResearchUnavailable, WebResearch, public_sources
-from mole.commands.contracts import ResearchAnswer, ResearchSource
+from mole.commands.contracts import CalendarAnswer, ResearchAnswer, ResearchSource
 from mole.commands.engine import CommandEngine, CommandSession
 
 
@@ -88,7 +88,7 @@ def test_rejects_references_or_links_invented_by_the_model(answer: str):
 
 def test_voice_command_keeps_links_on_screen_and_local_calendar_routes_available():
     desktop, calendar, research = Mock(), Mock(), Mock()
-    calendar.prepare.return_value = ("Tienes un evento.", None)
+    calendar.prepare.return_value = CalendarAnswer(text="Tienes un evento.")
     research.investigate.return_value = ResearchAnswer(
         text="Hay un cambio en el lanzamiento.",
         sources=[

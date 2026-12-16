@@ -4,14 +4,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
-from ..timers import Timers, duration_text
+from ..timers import MAX_TIMER_SECONDS, Timers, duration_text
 from .contracts import (
     Arguments,
     Calendar,
+    CalendarAnswer,
     CalendarConfirmation,
     CalendarError,
     CalendarRequest,
     Desktop,
+    FollowUpAnswers,
     Intent,
     Mute,
     Notes,
@@ -25,6 +27,8 @@ from .contracts import (
     TimerTarget,
     Volume,
 )
+from .intents import normalize
+from .timer_intents import duration_seconds, number_value, resolve_timer
 
 
 @dataclass(frozen=True)
@@ -256,12 +260,51 @@ def timer_capabilities(timers: Timers) -> dict[str, Capability]:
                 return Reply(
                     "Hay varios temporizadores. Dime el número que quieres cancelar.",
                     "timer.choose",
-                    "invalid",
+                    "clarify",
+                    follow_up=Intent("complete_timer_cancel", {}),
                 )
             number = active[0][0]
         if not timers.cancel(number):
             return missing
         return Reply(f"Temporizador {number} cancelado.", "cancellation.cancelled")
+
+    def finish_duration(args: FollowUpAnswers) -> Reply:
+        words = normalize(args.answers[-1].answer) if args.answers else ""
+        repeated = resolve_timer(words)
+        seconds = (
+            int(str(repeated.arguments["seconds"]))
+            if repeated is not None and repeated.name == "start_timer"
+            else duration_seconds(words.removeprefix("de "))
+        )
+        if 1 <= seconds <= MAX_TIMER_SECONDS:
+            return start(StartTimer(seconds=seconds))
+        return Reply(
+            "Dime una duración de entre un segundo y veinticuatro horas.",
+            "timer.invalid",
+            "clarify",
+            follow_up=Intent("complete_timer_duration", args.model_dump()),
+        )
+
+    def finish_cancel(args: FollowUpAnswers) -> Reply:
+        words = normalize(args.answers[-1].answer) if args.answers else ""
+        repeated = resolve_timer(words)
+        number = (
+            int(str(repeated.arguments.get("number", 0)))
+            if repeated is not None and repeated.name == "cancel_timer"
+            else number_value(
+                words.removeprefix("el ")
+                .removeprefix("temporizador ")
+                .removeprefix("numero ")
+            )
+        )
+        if number > 0 and any(active == number for active, _ in timers.active()):
+            return cancel(TimerTarget(number=number))
+        return Reply(
+            "Dime el número de un temporizador que siga activo.",
+            None,
+            "clarify",
+            follow_up=Intent("complete_timer_cancel", args.model_dump()),
+        )
 
     return {
         "start_timer": capability("Inicia un temporizador local.", StartTimer, start),
@@ -269,11 +312,24 @@ def timer_capabilities(timers: Timers) -> dict[str, Capability]:
             "Consulta los temporizadores.", TimerTarget, list_active
         ),
         "cancel_timer": capability("Cancela un temporizador.", TimerTarget, cancel),
+        "complete_timer_duration": capability(
+            "Completa la duración del temporizador.", FollowUpAnswers, finish_duration
+        ),
+        "complete_timer_cancel": capability(
+            "Identifica qué temporizador cancelar.", FollowUpAnswers, finish_cancel
+        ),
     }
 
 
 def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
-    def draft_reply(text: str, draft: str | None) -> Reply:
+    def draft_reply(
+        answer: CalendarAnswer, action: str, args: CalendarRequest
+    ) -> Reply:
+        text, draft = answer.text, answer.draft
+        if answer.clarify:
+            return Reply(
+                text, None, "clarify", follow_up=Intent(action, args.model_dump())
+            )
         if draft is None:
             return Reply(text, None)
         return Reply(
@@ -285,14 +341,20 @@ def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
 
     def prepare(args: CalendarRequest, *, create: bool) -> Reply:
         try:
-            text, draft = calendar.prepare(args.text, create=create)
+            answer = calendar.prepare(args.text, create=create, answers=args.answers)
         except CalendarError as error:
             return Reply(str(error), None, "error")
-        return draft_reply(text, draft if create else None)
+        if not create and answer.draft is not None:
+            return Reply(
+                "No he podido interpretar la consulta de calendario.", None, "error"
+            )
+        action = "prepare_calendar_event" if create else "list_calendar_events"
+        return draft_reply(answer, action, args)
 
     def prepare_cancel(args: CalendarRequest) -> Reply:
         try:
-            return draft_reply(*calendar.prepare_cancel(args.text))
+            answer = calendar.prepare_cancel(args.text, answers=args.answers)
+            return draft_reply(answer, "prepare_calendar_cancellation", args)
         except CalendarError as error:
             return Reply(str(error), None, "error")
 

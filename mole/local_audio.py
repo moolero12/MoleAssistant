@@ -1,6 +1,7 @@
 """SoundDevice capture and playback, plus local Faster Whisper recognition."""
 
 import wave
+from array import array
 from collections.abc import Callable, Iterator
 from importlib import import_module
 from io import BytesIO
@@ -80,6 +81,7 @@ def record_wav(
     opened: Event | None = None,
     *,
     seconds: int = MAX_RECORDING_SECONDS,
+    end_after_speech: bool = False,
 ) -> bytes:
     if not 1 <= seconds <= MAX_RECORDING_SECONDS:
         raise VoiceError("La captura debe durar entre 1 y 15 segundos.")
@@ -91,14 +93,27 @@ def record_wav(
         return b""
     full = Event()
     overflowed = False
+    heard_voice = False
+    quiet_frames = 0
 
-    def receive(indata: Any, _frames: int, _timing: Any, status: Any) -> None:
-        nonlocal overflowed
+    def receive(indata: Any, frames: int, _timing: Any, status: Any) -> None:
+        nonlocal overflowed, heard_voice, quiet_frames
         if status.input_overflow:
             overflowed = True
             full.set()
         if not release.is_set() and not full.is_set():
-            pcm.extend(bytes(indata)[: max_bytes - len(pcm)])
+            chunk = bytes(indata)[: max_bytes - len(pcm)]
+            pcm.extend(chunk)
+            if end_after_speech:
+                # End after a quiet pause, but keep the hard time limit for silence/noise.
+                samples = array("h", chunk)[::8]
+                louder = bool(samples) and sum(
+                    value * value for value in samples
+                ) > 400**2 * len(samples)
+                heard_voice |= louder
+                quiet_frames = 0 if louder else quiet_frames + frames
+                if heard_voice and quiet_frames >= rate:
+                    full.set()
             if len(pcm) == max_bytes:
                 full.set()
 
@@ -122,7 +137,7 @@ def record_wav(
         raise VoiceError(f"No se ha podido grabar. {error}") from error
     if overflowed:
         raise VoiceError("El micrófono perdió muestras. Vuelve a intentarlo.")
-    if not pcm:
+    if not pcm or (end_after_speech and not heard_voice):
         return b""
     wav = BytesIO()
     with wave.open(wav, "wb") as writer:

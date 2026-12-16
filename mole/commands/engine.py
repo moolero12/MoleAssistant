@@ -16,6 +16,7 @@ from ..telemetry import Outcome, Phase, finish_as, phase
 from ..timers import Timers
 from .calendar_intents import calendar_intent
 from .contracts import (
+    MAX_CLARIFICATIONS,
     Arguments,
     Calendar,
     Desktop,
@@ -152,7 +153,8 @@ class CommandEngine:
                     "reply": Reply(
                         "Dime una duración de entre un segundo y veinticuatro horas.",
                         "timer.invalid",
-                        "invalid",
+                        "clarify",
+                        follow_up=Intent("complete_timer_duration", {}),
                     )
                 }
             if intent.name == "open_app" and intent.arguments == {"app": "unsupported"}:
@@ -239,6 +241,7 @@ class CommandEngine:
 class Pending:
     intent: Intent
     expires: float
+    question: str | None = None
 
 
 class CommandSession:
@@ -259,6 +262,24 @@ class CommandSession:
         with self._lock:
             # Every subsequent turn consumes the previous request, including a failed one.
             pending, self._pending = self._pending, None
+            if pending is not None and pending.question is not None:
+                if monotonic() >= pending.expires:
+                    return Reply(
+                        "La pregunta ha caducado.", "confirmation.expired", "cancelled"
+                    )
+                if normalized in CANCEL or not normalized:
+                    return CANCELLED
+                # Clarification answers never become unrelated commands or approvals.
+                arguments = pending.intent.arguments.copy()
+                previous = arguments.get("answers")
+                arguments["answers"] = [
+                    *(previous if isinstance(previous, list) else []),
+                    {"question": pending.question, "answer": text.strip()},
+                ]
+                turn = self._engine._invoke(
+                    {"intent": Intent(pending.intent.name, arguments)}, context
+                )
+                return self._remember(turn)
             if normalized in CONFIRM | CANCEL:
                 finish_as(Outcome.CANCELLED)
                 if pending is None:
@@ -292,10 +313,22 @@ class CommandSession:
                 else {"normalized": normalized},
                 context,
             )
-            reply = turn["reply"]
-            if reply.status == "confirm":
-                self._pending = Pending(
-                    reply.follow_up or turn["intent"],
-                    monotonic() + (90 if reply.follow_up else CONFIRM_SECONDS),
+            return self._remember(turn)
+
+    def _remember(self, turn: Turn) -> Reply:
+        reply = turn["reply"]
+        if reply.status == "confirm":
+            self._pending = Pending(
+                reply.follow_up or turn["intent"],
+                monotonic() + (90 if reply.follow_up else CONFIRM_SECONDS),
+            )
+        elif reply.status == "clarify" and reply.follow_up is not None:
+            answers = reply.follow_up.arguments.get("answers")
+            if isinstance(answers, list) and len(answers) >= MAX_CLARIFICATIONS:
+                return Reply(
+                    "Me faltan datos. Vuelve a pedirlo incluyendo los detalles.",
+                    None,
+                    "invalid",
                 )
-            return reply
+            self._pending = Pending(reply.follow_up, monotonic() + 90, reply.text)
+        return reply

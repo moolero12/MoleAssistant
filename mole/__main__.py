@@ -297,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
                         else None,
                         respond=respond,
                         respond_confirmation=respond_confirmation,
+                        record_answer=lambda release, opened: local_audio.record_wav(
+                            args.input_device, release, opened, end_after_speech=True
+                        ),
                         recorder=recorder,
                         wake=wake_mode,
                         timers=timers,
