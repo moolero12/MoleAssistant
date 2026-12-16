@@ -303,8 +303,18 @@ def recognizer(path: Path) -> Callable[[Path | bytes], str]:
             if not samples.size:
                 return ""
             # Silero removes non-speech before decoding in Spanish.
+            # The small model benefits from extra speech padding and app-specific vocabulary.
+            use_small = path.name == "small"
             segments, _ = model.transcribe(
-                samples, language="es", task="transcribe", vad_filter=True, beam_size=3
+                samples,
+                language="es",
+                task="transcribe",
+                vad_filter=True,
+                beam_size=5 if use_small else 3,
+                vad_parameters={"speech_pad_ms": 650} if use_small else None,
+                hotwords="M.O.L.E. OpenClaw FastAPI Google Calendar Langfuse Visual Studio Code"
+                if use_small
+                else None,
             )
             return " ".join(segment.text.strip() for segment in segments).strip()
         except (OSError, RuntimeError, ValueError) as error:

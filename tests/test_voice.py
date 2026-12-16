@@ -111,9 +111,12 @@ def test_missing_tokenizer_fails_before_backend_can_load(
     backend.assert_not_called()
 
 
+@pytest.mark.parametrize("size", ["base", "small"])
 def test_recognizer_enables_local_int8_spanish_and_vad(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: str
 ) -> None:
+    tmp_path = tmp_path / size
+    tmp_path.mkdir()
     for name in local_audio.MODEL_FILES:
         (tmp_path / name).write_bytes(b"fixture")
     whisper = Mock()
@@ -132,6 +135,13 @@ def test_recognizer_enables_local_int8_spanish_and_vad(
     assert args[0] is samples
     assert kwargs["language"] == "es"
     assert kwargs["vad_filter"] is True
+    if size == "small":
+        assert kwargs["beam_size"] == 5
+        assert kwargs["vad_parameters"]["speech_pad_ms"] == 650
+        assert "OpenClaw" in kwargs["hotwords"]
+    else:
+        assert kwargs["beam_size"] == 3
+        assert kwargs["hotwords"] is None
 
 
 def test_voice_manifest_cannot_select_an_outside_file(tmp_path: Path) -> None:

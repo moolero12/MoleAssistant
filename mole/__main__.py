@@ -63,7 +63,9 @@ def parser() -> argparse.ArgumentParser:
     )
     for subcommand in (doctor, model, file, talk):
         subcommand.add_argument(
-            "--model", choices=local_audio.MODEL_REVISIONS, default="base"
+            "--model",
+            choices=local_audio.MODEL_REVISIONS,
+            default=None if subcommand is talk else "base",
         )
     play = commands.add_parser("play", help="Reproduce un clip existente del banco.")
     play.add_argument("bank", choices=("sfx", "voice"))
@@ -152,11 +154,32 @@ def main(argv: list[str] | None = None) -> int:
                         "Se necesita una instalación de Python con Tk."
                     ) from error
                 local_audio.input_format(args.input_device)
-                voice_path = args.models_dir / args.model
-                if args.prepare_models and not local_audio.model_ready(voice_path):
-                    print(f"Preparando el modelo de voz {args.model}…", flush=True)
-                    local_audio.provision_model(args.model, args.models_dir)
-                transcribe = local_audio.recognizer(voice_path)
+                model_name = args.model or "small"
+                voice_path = args.models_dir / model_name
+                try:
+                    if args.prepare_models and not local_audio.model_ready(voice_path):
+                        print(f"Preparando el modelo de voz {model_name}…", flush=True)
+                        local_audio.provision_model(model_name, args.models_dir)
+                    transcribe = local_audio.recognizer(voice_path)
+                except VoiceError:
+                    base_path = args.models_dir / "base"
+                    if args.model is not None or not local_audio.model_ready(base_path):
+                        raise
+                    # Previously provisioned laptops can still start offline.
+                    print(
+                        "Modelo small no disponible. Usando el modelo base local.",
+                        file=sys.stderr,
+                    )
+                    model_name = "base"
+                    transcribe = local_audio.recognizer(base_path)
+                transcribe_approval = None
+                base_path = args.models_dir / "base"
+                if model_name == "small" and local_audio.model_ready(base_path):
+                    # Preserve the measured baseline for one-word approvals when available.
+                    try:
+                        transcribe_approval = local_audio.recognizer(base_path)
+                    except VoiceError:
+                        pass
                 cue = (
                     bank_asset(args.audio_dir, "sfx", "listen_end")
                     if args.cue
@@ -276,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
                     DEFAULT_LOG if args.metrics or args.langfuse else None,
                     args.langfuse,
                     kind="voice",
-                    model=args.model,
+                    model=model_name,
                 )
                 try:
                     show_ptt(
@@ -289,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
                         else None,
                         respond=respond,
                         respond_confirmation=respond_confirmation,
+                        transcribe_approval=transcribe_approval,
                         recorder=recorder,
                         wake=wake_mode,
                         timers=timers,

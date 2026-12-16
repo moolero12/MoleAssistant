@@ -80,9 +80,9 @@ if the speech libraries cannot load their DLLs.
 
 ```powershell
 uv sync --locked --extra voice
-uv run --locked --extra voice python -m mole model fetch --model base
+uv run --locked --extra voice python -m mole model fetch --model small
 uv run --locked --extra voice python -m mole devices
-uv run --locked --extra voice python -m mole doctor
+uv run --locked --extra voice python -m mole doctor --model small
 uv run --locked --extra voice python -m mole talk
 ```
 
@@ -94,7 +94,9 @@ Add `--cue --output-device <id>` for a capture-end cue on a selected output.
 
 Recording and recognition work offline once installed. To diagnose speech
 recognition or playback independently, use an existing local WAV or clip.
-Fetch `small` and add `--model small` to try the other CPU INT8 model.
+Normal voice startup prefers the multilingual `small` CPU INT8 model.
+If it cannot be loaded and `base` is already installed, startup uses the
+local `base` model. Use `talk --model base` for a diagnostic comparison.
 
 ```powershell
 uv run --locked --extra voice python -m mole transcribe assets/audio/voice/es-ES/startup/startup.ready.wav

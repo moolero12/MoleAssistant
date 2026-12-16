@@ -123,6 +123,7 @@ def present_reply(
                 reply.close,
                 stream=play_reply,
                 confirmation=reply.status == "confirm",
+                approval_required=reply.status == "confirm",
             )
         if path is not None:
             local_path = path
@@ -133,6 +134,7 @@ def present_reply(
                     local_path, output_device, stop=stop, ready=ready
                 ),
                 confirmation=reply.status == "confirm",
+                approval_required=reply.status == "confirm",
             )
         if speech is not None and narration.strip():
             if not announced:
@@ -146,10 +148,16 @@ def present_reply(
                         data, output_device, stop=stop, ready=ready
                     ),
                     confirmation=reply.status == "confirm",
+                    approval_required=reply.status == "confirm",
                 )
             except VoiceError:
                 pass
-        return SpokenReply(text, reply.close, confirmation=reply.status == "confirm")
+        return SpokenReply(
+            text,
+            reply.close,
+            confirmation=reply.status == "confirm",
+            approval_required=reply.status == "confirm",
+        )
 
     if reply.clip is not None and _play_clip(audio_root, reply.clip, output_device):
         return SpokenReply(text, reply.close)
