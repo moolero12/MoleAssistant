@@ -158,6 +158,13 @@ event. Verify the title and time before confirming its deletion. After Mole
 finishes reading a confirmation, say «sí» or «cancela» during the short
 listening window. With listening paused, use push-to-talk to answer.
 
+## Telegram
+
+The private Telegram bot accepts text and voice notes and replies in the
+same chat. It uses the VPS calendar, web research and project notes.
+Follow the [Telegram setup](specs/029-telegram-channel/plan.md) to link it to
+your account.
+
 ## Web research
 
 Say «Busca en internet qué ha cambiado en FastAPI». M.O.L.E. reads the

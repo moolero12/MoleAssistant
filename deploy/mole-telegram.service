@@ -1,0 +1,32 @@
+[Unit]
+Description=M.O.L.E. private Telegram channel
+After=network-online.target mole-api.service
+Wants=network-online.target mole-api.service
+ConditionPathExists=/etc/mole-telegram/bot-token
+
+[Service]
+User=mole-telegram
+Group=mole-telegram
+WorkingDirectory=/opt/mole-telegram
+LoadCredential=bot-token:/etc/mole-telegram/bot-token
+LoadCredential=mole-api-token:/etc/mole-api/api-token
+StateDirectory=mole-telegram
+StateDirectoryMode=0700
+Environment=MOLE_TELEGRAM_MODEL=/opt/mole-telegram/models/small
+Environment=HF_HUB_OFFLINE=1
+Environment=OMP_NUM_THREADS=2
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/mole-telegram/.venv/bin/python -m mole.telegram_bot
+Restart=on-failure
+RestartSec=10
+MemoryMax=1700M
+CPUQuota=150%
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
