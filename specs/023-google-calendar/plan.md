@@ -7,8 +7,10 @@ and restart `mole-api`. The entry point imports the existing FastAPI app.
 It reads the calendar credentials from `/etc/mole-calendar/google.json`.
 
 On the VPS gateway, provision the `calendar` agent with
-`agents.ownership = "explicit"`, the current `main` agent as
-`agents.defaults.authInheritance.agentId`, and an empty workspace at
+`agents.ownership = "explicit"`. Set both
+`agents.defaults.authInheritance.agentId` and
+`agents.defaults.systemAgent.agentId` to `main` so notes keep the default
+agent. Set the calendar workspace to the empty directory
 `/home/node/.openclaw/workspace-calendar`. On the deployed gateway the
 global tool allowlist contains `read`. For `agents.entries.calendar.tools`,
 allow only `read` and deny `read` so this agent has no tool access. Validate
