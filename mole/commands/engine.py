@@ -13,6 +13,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from ..telemetry import Outcome, Phase, finish_as, phase
+from ..timers import Timers
 from .contracts import Arguments, Desktop, DesktopError, Intent, Notes, Reply
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .registry import Capability, desktop_capabilities
@@ -88,8 +89,9 @@ class CommandEngine:
         *,
         allowed: frozenset[str] | None = None,
         notes: Notes | None = None,
+        timers: Timers | None = None,
     ) -> None:
-        self._registry = desktop_capabilities(desktop, notes)
+        self._registry = desktop_capabilities(desktop, notes, timers)
         self._allowed = frozenset(self._registry) if allowed is None else allowed
         graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
@@ -130,6 +132,14 @@ class CommandEngine:
         try:
             return {"arguments": capability.schema.model_validate(intent.arguments)}
         except ValidationError:
+            if intent.name == "start_timer":
+                return {
+                    "reply": Reply(
+                        "Dime una duración de entre un segundo y veinticuatro horas.",
+                        "timer.invalid",
+                        "invalid",
+                    )
+                }
             if intent.name == "open_app" and intent.arguments == {"app": "unsupported"}:
                 return {"reply": UNLISTED_APP}
             return {"reply": INVALID}

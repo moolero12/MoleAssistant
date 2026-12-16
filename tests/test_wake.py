@@ -189,7 +189,7 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
     listener = Mock(return_value=True)
     monkeypatch.setattr(wake, "wake_listener", lambda *_: listener)
 
-    def show(record, transcribe, cue, *, respond, recorder, wake):
+    def show(record, transcribe, cue, *, respond, recorder, wake, timers, timer_notice):
         assert wake.listen(Event(), Event())
 
         def capture_turn(source: Callable[[Event, Event], bytes]) -> str | None:

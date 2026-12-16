@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
+from ..timers import Timers, duration_text
 from .contracts import (
     Arguments,
     Desktop,
@@ -12,6 +13,8 @@ from .contracts import (
     NotesError,
     OpenApp,
     Reply,
+    StartTimer,
+    TimerTarget,
     Volume,
 )
 
@@ -55,7 +58,7 @@ HELP = Reply(
 
 
 def desktop_capabilities(
-    desktop: Desktop, notes: Notes | None = None
+    desktop: Desktop, notes: Notes | None = None, timers: Timers | None = None
 ) -> dict[str, Capability]:
     def open_app(args: OpenApp) -> Reply:
         desktop.open_app(args.app)
@@ -139,4 +142,69 @@ def desktop_capabilities(
                 None,
             ),
         )
+    if timers is not None:
+        registry.update(timer_capabilities(timers))
+        existing_help = registry["help"]
+
+        def explain(args: Arguments) -> Reply:
+            help_text = existing_help.handler(args).text
+            text = f"{help_text} También puedo poner y consultar temporizadores."
+            return Reply(text, HELP.clip, speech_text=text)
+
+        registry["help"] = capability(existing_help.description, Arguments, explain)
     return registry
+
+
+def timer_capabilities(timers: Timers) -> dict[str, Capability]:
+    empty = Reply("No hay temporizadores activos.", "timer.empty")
+    missing = Reply("No encuentro ese temporizador activo.", "timer.missing", "invalid")
+
+    def start(args: StartTimer) -> Reply:
+        number = timers.start(args.seconds)
+        if number is None:
+            return Reply(
+                "Ya tienes tres temporizadores activos.", "timer.limit", "invalid"
+            )
+        return Reply(
+            f"Temporizador {number} en marcha durante {duration_text(args.seconds)}.",
+            "timer.started",
+        )
+
+    def list_active(args: TimerTarget) -> Reply:
+        active = timers.active()
+        if args.number is not None:
+            active = tuple(item for item in active if item[0] == args.number)
+            if not active:
+                return missing
+        if not active:
+            return empty
+        text = " ".join(
+            f"Temporizador {number}. Tiempo restante: {duration_text(seconds)}."
+            for number, seconds in active
+        )
+        return Reply(text, "timer.remaining", speech_text=text)
+
+    def cancel(args: TimerTarget) -> Reply:
+        number = args.number
+        if number is None:
+            active = timers.active()
+            if not active:
+                return empty
+            if len(active) > 1:
+                return Reply(
+                    "Hay varios temporizadores. Dime el número que quieres cancelar.",
+                    "timer.choose",
+                    "invalid",
+                )
+            number = active[0][0]
+        if not timers.cancel(number):
+            return missing
+        return Reply(f"Temporizador {number} cancelado.", "cancellation.cancelled")
+
+    return {
+        "start_timer": capability("Inicia un temporizador local.", StartTimer, start),
+        "list_timers": capability(
+            "Consulta los temporizadores.", TimerTarget, list_active
+        ),
+        "cancel_timer": capability("Cancela un temporizador.", TimerTarget, cancel),
+    }
