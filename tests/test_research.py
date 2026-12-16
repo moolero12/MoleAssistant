@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploy.research_service import ResearchUnavailable, WebResearch
+from deploy.research_service import ResearchUnavailable, WebResearch, public_sources
 from mole.commands.contracts import ResearchAnswer, ResearchSource
 from mole.commands.engine import CommandEngine, CommandSession
 
@@ -44,6 +44,30 @@ def test_failed_search_never_asks_model_for_an_answer():
     with pytest.raises(ResearchUnavailable):
         service.run("Guía de FastAPI")
     summarize.assert_not_called()
+
+
+def test_gateway_metadata_is_removed_from_source_titles_and_snippets():
+    def wrapped(value: str) -> str:
+        return (
+            '<<<EXTERNAL_UNTRUSTED_CONTENT id="abc">>>\nSource: Web Search\n---\n'
+            + value
+            + '\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="abc">>>'
+        )
+
+    url = "https://github.com/fastapi/fastapi/releases.atom"
+    clean = public_sources(
+        [
+            {"url": url, "title": wrapped(url), "snippet": wrapped("Notas de versión")},
+            {
+                "url": "https://example.org",
+                "title": wrapped("Historial de cambios"),
+                "snippet": "Detalles",
+            },
+        ]
+    )
+    assert [row["title"] for row in clean] == [url, "Historial de cambios"]
+    assert clean[0]["snippet"] == "Notas de versión"
+    assert "EXTERNAL_UNTRUSTED_CONTENT" not in repr(clean)
 
 
 @pytest.mark.parametrize(

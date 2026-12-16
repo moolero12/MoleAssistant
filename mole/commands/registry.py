@@ -200,7 +200,10 @@ def web_capability(research: Research) -> Capability:
             return Reply(str(error), None, "error")
         # Source URLs stay visible for verification without interrupting the narration.
         sources = "\n".join(
-            f"- {source.title}\n  {source.url}" for source in answer.sources
+            f"- {source.url}"
+            if source.title == source.url
+            else f"- {source.title}\n  {source.url}"
+            for source in answer.sources
         )
         return Reply(
             f"{answer.text}\n\n## Fuentes\n{sources}", None, speech_text=answer.text

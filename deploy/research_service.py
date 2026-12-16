@@ -10,6 +10,23 @@ class ResearchUnavailable(Exception):
     """No usable sources or no grounded answer."""
 
 
+EXTERNAL_WRAPPER = re.compile(
+    r"^\s*<<<EXTERNAL_UNTRUSTED_CONTENT\b[^>]*>>>\s*"
+    r"(?:Source:\s*Web Search\s*---\s*)?(.*?)"
+    r"\s*<<<END_EXTERNAL_UNTRUSTED_CONTENT\b[^>]*>>>\s*$",
+    re.DOTALL,
+)
+
+
+def _public_label(value: str) -> str:
+    # Strip the gateway envelope before shortening or exposing its content.
+    if wrapper := EXTERNAL_WRAPPER.fullmatch(value):
+        value = wrapper[1]
+    if "EXTERNAL_UNTRUSTED_CONTENT" in value:
+        return ""
+    return " ".join(value.split())
+
+
 class WebResearch:
     def __init__(
         self,
@@ -141,12 +158,18 @@ def public_sources(rows: object) -> list[dict[str, str]]:
                 continue
         except ValueError:
             continue
+        title = _public_label(title) or host
+        if re.match(r"https?\\?://", title, re.IGNORECASE):
+            title = url
+        snippet = _public_label(snippet)
+        if not snippet:
+            continue
         sources.setdefault(
             url,
             {
                 "url": url,
-                "title": " ".join(title.split())[:180],
-                "snippet": " ".join(snippet.split())[:1200],
+                "title": title[:180],
+                "snippet": snippet[:1200],
             },
         )
     return list(sources.values())

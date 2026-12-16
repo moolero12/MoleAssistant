@@ -4,6 +4,8 @@ The user can say «Busca en internet las novedades de FastAPI» from the
 normal Windows launcher. Local commands retain precedence. M.O.L.E. displays
 a short Spanish answer and the source titles and URLs. It narrates the
 answer and leaves the URLs on screen.
+Remove provider envelopes from result labels and excerpts before returning
+sources or preparing the summary. If a label repeats the URL, show it once.
 
 The VPS makes one public search through OpenClaw and one bounded synthesis
 using Groq. The model receives only the query and search excerpts, and can

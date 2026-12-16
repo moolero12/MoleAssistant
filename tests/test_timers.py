@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from mole.commands.engine import CommandEngine, CommandSession
+from mole.commands.intents import normalize
 from mole.commands.timer_intents import duration_seconds
 from mole.timers import Timers, countdown
 
@@ -25,6 +26,23 @@ from mole.timers import Timers, countdown
 )
 def test_timer_duration(text: str, seconds: int) -> None:
     assert duration_seconds(text) == seconds
+
+
+@pytest.mark.parametrize(
+    ("text", "seconds"),
+    [
+        ("1,5 horas", 5400),
+        ("2.5 minutos", 150),
+        ("1 h 30 min", 5400),
+        ("dos coma cero cinco minutos", 123),
+        ("1.000 segundos", 1000),
+        ("una hora y cuarto", 4500),
+        ("-2 minutos", 0),
+        ("0,5 segundos", 0),
+    ],
+)
+def test_dictated_numbers_keep_the_exact_duration(text: str, seconds: int) -> None:
+    assert duration_seconds(normalize(text)) == seconds
 
 
 def test_timers_start_query_cancel_and_expire_once() -> None:
