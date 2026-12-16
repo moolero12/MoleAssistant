@@ -22,6 +22,7 @@ class SpokenReply:
     text: str
     close: bool = False
     stream: StreamPlayback | None = None
+    confirmation: bool = False
 
 
 class VoiceResponder(Protocol):

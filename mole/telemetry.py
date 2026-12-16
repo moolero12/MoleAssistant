@@ -38,6 +38,7 @@ CAPABILITIES = frozenset(
         "cancel_timer",
         "list_calendar_events",
         "prepare_calendar_event",
+        "prepare_calendar_cancellation",
         "confirm_calendar_event",
     }
 )

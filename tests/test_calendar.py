@@ -1,6 +1,8 @@
 import json
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from unittest.mock import Mock, call
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -8,6 +10,8 @@ import pytest
 from deploy.calendar_service import (
     CalendarFailure,
     CalendarService,
+    CancelEvent,
+    CancelTarget,
     Credentials,
     DraftExpired,
     GoogleCalendar,
@@ -139,3 +143,147 @@ def test_google_calendar_uses_fixed_primary_calendar_and_no_invite_payload(
     payload = json.loads(write.data)
     assert payload["id"] == identifier
     assert "attendees" not in payload
+
+
+def test_cancellation_consumes_the_exact_preview_only_once():
+    decision = event_decision()
+    decision["kind"] = "cancel"
+    target = CancelTarget(
+        "ensayo123", '"version-1"', "Ensayo", "17/12/2026 a las 10:00"
+    )
+    google = Mock()
+    google.find_cancellation.return_value = ("", target)
+    service = CalendarService(google, Mock(return_value=model_output(decision)), UTC)
+    result = service.prepare_cancel("Cancela el evento Ensayo de mañana")
+    assert "Ensayo" in str(result["text"])
+    assert target.start in str(result["text"])
+    draft = result["draft"]
+    assert draft is not None
+    google.delete.assert_not_called()
+    assert "He borrado" in str(service.confirm(draft)["text"])
+    google.delete.assert_called_once_with(google.credentials.return_value, target)
+    with pytest.raises(DraftExpired):
+        service.confirm(draft)
+
+
+def test_model_cannot_supply_a_title_not_spoken_by_the_user():
+    decision = event_decision() | {"kind": "cancel", "title": "Otro"}
+    google = Mock()
+    service = CalendarService(google, Mock(return_value=model_output(decision)), UTC)
+    assert service.prepare_cancel("Cancela Ensayo mañana")["draft"] is None
+    google.find_cancellation.assert_not_called()
+
+
+def test_expired_cancellation_never_writes(monkeypatch):
+    decision = event_decision() | {"kind": "cancel"}
+    google = Mock()
+    google.find_cancellation.return_value = (
+        "",
+        CancelTarget("ensayo123", '"version-1"', "Ensayo", "Mañana"),
+    )
+    service = CalendarService(google, Mock(return_value=model_output(decision)), UTC)
+    monkeypatch.setattr("deploy.calendar_service.monotonic", lambda: 10.0)
+    result = service.prepare_cancel("Cancela Ensayo mañana")
+    draft = result["draft"]
+    assert draft is not None
+    monkeypatch.setattr("deploy.calendar_service.monotonic", lambda: 130.0)
+    with pytest.raises(DraftExpired):
+        service.confirm(draft)
+    google.delete.assert_not_called()
+
+
+@pytest.mark.parametrize("answer", ["Cancela", "", "Abre la calculadora"])
+def test_automatic_confirmation_dismisses_without_executing_unrelated_speech(answer):
+    calendar = Mock()
+    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", "a" * 32)
+    desktop = Mock()
+    session = CommandSession(CommandEngine(desktop, calendar=calendar))
+    assert session.handle("Cancela el evento Ensayo de mañana").status == "confirm"
+    assert session.handle(answer, confirmation_only=True).status == "cancelled"
+    assert session.handle("Sí").status == "cancelled"
+    calendar.confirm.assert_not_called()
+    desktop.open_app.assert_not_called()
+
+
+def test_spoken_yes_uses_the_pending_calendar_draft():
+    calendar = Mock()
+    draft = "a" * 32
+    calendar.prepare_cancel.return_value = ("Ensayo mañana a las diez.", draft)
+    calendar.confirm.return_value = "He borrado Ensayo."
+    session = CommandSession(CommandEngine(Mock(), calendar=calendar))
+    assert session.handle("Borra la cita Ensayo de mañana").status == "confirm"
+    assert session.handle("Sí", confirmation_only=True).text == "He borrado Ensayo."
+    calendar.confirm.assert_called_once_with(draft)
+
+
+@pytest.mark.parametrize(
+    ("extra", "duplicate", "paginated", "eligible"),
+    [
+        ({}, False, False, True),
+        ({}, True, False, False),
+        ({}, False, True, False),
+        ({"recurringEventId": "serie"}, False, False, False),
+        ({"attendees": [{"self": False}]}, False, False, False),
+        ({"organizer": {"self": False}}, False, False, False),
+    ],
+)
+def test_cancellation_search_rejects_ambiguous_or_shared_events(
+    tmp_path, monkeypatch, extra, duplicate, paginated, eligible
+):
+    bounds = CancelEvent.model_validate(event_decision() | {"kind": "cancel"})
+    event = {
+        "id": "ensayo123",
+        "etag": '"version-1"',
+        "summary": "Ensáyo de la demo",
+        "start": {"dateTime": bounds.start.isoformat()},
+        "organizer": {"self": True},
+        "eventType": "default",
+    } | extra
+    items = [event, event | {"id": "ensayo456"}] if duplicate else [event]
+    listing = {"items": items, "nextPageToken": "more" if paginated else None}
+    transport = Mock(side_effect=[{"access_token": "fixture"}, listing])
+    monkeypatch.setattr("deploy.calendar_service.request_json", transport)
+    google = GoogleCalendar(tmp_path / "secret.json", UTC)
+    credentials = Credentials(
+        client_id="fixture", client_secret="fixture", refresh_token="fixture"
+    )
+    _, target = google.find_cancellation(credentials, bounds)
+    assert (target is not None) is eligible
+    assert transport.call_args.args[0].get_method() == "GET"
+
+
+@pytest.mark.parametrize("status", [204, 412])
+def test_google_deletes_only_the_previewed_version(monkeypatch, tmp_path, status):
+    opener = Mock()
+    if status == 204:
+        opener.open.return_value = Mock(
+            __enter__=Mock(return_value=Mock(status=204)),
+            __exit__=Mock(return_value=False),
+        )
+    else:
+        opener.open.side_effect = HTTPError(
+            "https://example.test", status, "", Message(), None
+        )
+    monkeypatch.setattr(
+        "deploy.calendar_service.build_opener", Mock(return_value=opener)
+    )
+    monkeypatch.setattr(
+        "deploy.calendar_service.request_json",
+        Mock(return_value={"access_token": "fixture"}),
+    )
+    google = GoogleCalendar(tmp_path / "secret.json", UTC)
+    credentials = Credentials(
+        client_id="fixture", client_secret="fixture", refresh_token="fixture"
+    )
+    target = CancelTarget("ensayo123", '"version-1"', "Ensayo", "Mañana")
+    if status == 204:
+        google.delete(credentials, target)
+    else:
+        with pytest.raises(DraftExpired):
+            google.delete(credentials, target)
+    request = opener.open.call_args.args[0]
+    assert request.get_method() == "DELETE"
+    assert request.get_header("If-match") == target.etag
+    assert request.full_url.endswith(
+        "/calendars/primary/events/ensayo123?sendUpdates=none"
+    )

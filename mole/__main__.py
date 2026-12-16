@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
                 if cue is not None:
                     local_audio.check_output(args.output_device)
                 respond = None
+                respond_confirmation = None
                 timers = None
                 timer_notice = None
                 if (
@@ -201,23 +202,32 @@ def main(argv: list[str] | None = None) -> int:
                         )
 
                     timer_notice = announce_timer
+                    session = CommandSession(
+                        CommandEngine(
+                            WindowsDesktop(),
+                            notes=FastApiNotes.from_environment()
+                            if args.remote_notes
+                            else None,
+                            timers=timers,
+                            calendar=FastApiCalendar.from_environment()
+                            if args.remote_calendar
+                            else None,
+                        )
+                    )
                     respond = voice_responder(
-                        CommandSession(
-                            CommandEngine(
-                                WindowsDesktop(),
-                                notes=FastApiNotes.from_environment()
-                                if args.remote_notes
-                                else None,
-                                timers=timers,
-                                calendar=FastApiCalendar.from_environment()
-                                if args.remote_calendar
-                                else None,
-                            )
-                        ),
+                        session,
                         args.audio_dir,
                         args.output_device,
                         stream=speech,
                         defer_playback=True,
+                    )
+                    respond_confirmation = voice_responder(
+                        session,
+                        args.audio_dir,
+                        args.output_device,
+                        stream=speech,
+                        defer_playback=True,
+                        confirmation_only=True,
                     )
                 wake_mode = None
                 if args.wake:
@@ -278,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
                         if cue is not None
                         else None,
                         respond=respond,
+                        respond_confirmation=respond_confirmation,
                         recorder=recorder,
                         wake=wake_mode,
                         timers=timers,

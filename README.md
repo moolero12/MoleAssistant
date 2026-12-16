@@ -148,6 +148,11 @@ a las diez» to prepare an event. Review the title and time before saying
 «Sí» to add it to your primary calendar. See the [calendar setup](specs/023-google-calendar/plan.md)
 to authorize your Google account.
 
+Say «Cancela la reunión Ensayo de mañana en Google Calendar» to look up an
+event. Verify the title and time before confirming its deletion. After Mole
+finishes reading a confirmation, say «sí» or «cancela» during the short
+listening window. With listening paused, use push-to-talk to answer.
+
 ## VPS notes from Windows
 
 With the SSH alias `vps-codex` available, the normal launcher connects to the

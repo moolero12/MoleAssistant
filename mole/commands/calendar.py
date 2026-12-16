@@ -39,6 +39,10 @@ class FastApiCalendar:
         result = self._post("/preparar", {"texto": text, "crear": create})
         return result.text, result.draft
 
+    def prepare_cancel(self, text: str) -> tuple[str, str | None]:
+        result = self._post("/cancelar/preparar", {"texto": text})
+        return result.text, result.draft
+
     def confirm(self, draft: str) -> str:
         return self._post("/confirmar", {"borrador": draft}).text
 
@@ -64,18 +68,18 @@ class FastApiCalendar:
             error.close()
             message = {
                 404: "Google Calendar todavía no está activado en el VPS.",
-                409: "La propuesta ya no está disponible. Comprueba tu agenda antes de volver a crearla.",
+                409: "La solicitud ha caducado o el evento ha cambiado. Comprueba tu agenda.",
                 503: "Google Calendar todavía no está conectado o no está disponible.",
             }.get(error.code, "No se pudo completar la petición de Google Calendar.")
             if path == "/confirmar" and error.code in {500, 502, 504}:
                 message = (
-                    "No puedo asegurar si se guardó el evento. Comprueba tu agenda."
+                    "No puedo asegurar si se aplicó el cambio. Comprueba tu agenda."
                 )
             raise CalendarError(message) from None
         except (URLError, OSError, HTTPException, ValidationError):
             if path == "/confirmar":
                 raise CalendarError(
-                    "No puedo asegurar si se guardó el evento. Comprueba tu agenda."
+                    "No puedo asegurar si se aplicó el cambio. Comprueba tu agenda."
                 ) from None
             raise CalendarError(
                 "No puedo consultar el calendario ahora mismo."

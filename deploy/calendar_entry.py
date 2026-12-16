@@ -24,9 +24,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 
-class PrepareRequest(BaseModel):
+class CalendarText(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     texto: str = Field(min_length=1, max_length=256)
+
+
+class PrepareRequest(CalendarText):
     crear: bool
 
 
@@ -76,6 +79,19 @@ async def prepare(request: Request) -> dict[str, str | None]:
         raise HTTPException(503, "El calendario no está disponible.") from None
 
 
+@app.post("/calendario/cancelar/preparar", dependencies=[Depends(require_token)])
+async def prepare_cancel(request: Request) -> dict[str, str | None]:
+    try:
+        args = CalendarText.model_validate_json(await bounded_json(request))
+    except ValidationError:
+        raise HTTPException(422, "Petición de calendario inválida.") from None
+    try:
+        with observe_request(request.headers.get("traceparent")):
+            return await run_in_threadpool(service.prepare_cancel, args.texto)
+    except CalendarFailure:
+        raise HTTPException(503, "El calendario no está disponible.") from None
+
+
 @app.post("/calendario/confirmar", dependencies=[Depends(require_token)])
 async def confirm(request: Request) -> dict[str, str | None]:
     try:
@@ -89,5 +105,5 @@ async def confirm(request: Request) -> dict[str, str | None]:
         raise HTTPException(409, "La propuesta ya no está disponible.") from None
     except CalendarFailure:
         raise HTTPException(
-            502, "Comprueba la agenda antes de volver a crear el evento."
+            502, "Comprueba la agenda antes de volver a intentarlo."
         ) from None

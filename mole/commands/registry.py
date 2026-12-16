@@ -167,7 +167,7 @@ def desktop_capabilities(
 
         def explain_calendar(args: Arguments) -> Reply:
             help_text = calendar_help.handler(args).text
-            text = f"{help_text} También puedo consultar Google Calendar y preparar eventos."
+            text = f"{help_text} También puedo consultar Google Calendar, preparar eventos y cancelar los personales."
             return Reply(text, HELP.clip, speech_text=text)
 
         registry["help"] = capability(
@@ -232,19 +232,28 @@ def timer_capabilities(timers: Timers) -> dict[str, Capability]:
 
 
 def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
+    def draft_reply(text: str, draft: str | None) -> Reply:
+        if draft is None:
+            return Reply(text, None)
+        return Reply(
+            text,
+            None,
+            "confirm",
+            follow_up=Intent("confirm_calendar_event", {"draft": draft}),
+        )
+
     def prepare(args: CalendarRequest, *, create: bool) -> Reply:
         try:
             text, draft = calendar.prepare(args.text, create=create)
         except CalendarError as error:
             return Reply(str(error), None, "error")
-        if create and draft is not None:
-            return Reply(
-                text,
-                None,
-                "confirm",
-                follow_up=Intent("confirm_calendar_event", {"draft": draft}),
-            )
-        return Reply(text, None)
+        return draft_reply(text, draft if create else None)
+
+    def prepare_cancel(args: CalendarRequest) -> Reply:
+        try:
+            return draft_reply(*calendar.prepare_cancel(args.text))
+        except CalendarError as error:
+            return Reply(str(error), None, "error")
 
     def confirm(args: CalendarConfirmation) -> Reply:
         try:
@@ -266,9 +275,15 @@ def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
             announce_wait=True,
         ),
         "confirm_calendar_event": capability(
-            "Guarda un evento previamente confirmado.",
+            "Aplica un cambio de calendario previamente confirmado.",
             CalendarConfirmation,
             confirm,
             Reply("Primero confirma la propuesta en la conversación.", None, "denied"),
+        ),
+        "prepare_calendar_cancellation": capability(
+            "Busca un evento personal para cancelar y prepara su confirmación.",
+            CalendarRequest,
+            prepare_cancel,
+            announce_wait=True,
         ),
     }
