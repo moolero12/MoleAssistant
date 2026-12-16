@@ -18,13 +18,11 @@ needs access to the selected GitHub ref.
 ## Aggregate usage report
 
 Read the current UTC day's provider usage at the protected FastAPI endpoint
-`GET /metricas/ia`. On the systemd deployment, an operator can render a
-terminal table without retrieving the API token.
+`GET /metricas/ia`. From the repository root in PowerShell, an operator with
+VPS SSH access can render the table. The API token stays on the server.
 
 ```powershell
-$usage = ssh vps-codex 'cd /opt/mole-api && runuser -u mole-api -- .venv-observability/bin/python -m usage_budget' | ConvertFrom-Json
-$usage.utc_date
-$usage.providers | Format-Table provider,daily_limit,attempts,blocked,failures,unresolved,reported_tokens,mean_latency_ms
+.\scripts\show-ai-usage.ps1
 ```
 
 An allowed attempt spends one call before the request goes out. An unresolved
