@@ -6,7 +6,12 @@ from typing import cast
 
 from .contracts import (
     Arguments,
+    Calendar,
+    CalendarConfirmation,
+    CalendarError,
+    CalendarRequest,
     Desktop,
+    Intent,
     Mute,
     Notes,
     NotesError,
@@ -55,7 +60,7 @@ HELP = Reply(
 
 
 def desktop_capabilities(
-    desktop: Desktop, notes: Notes | None = None
+    desktop: Desktop, notes: Notes | None = None, *, calendar: Calendar | None = None
 ) -> dict[str, Capability]:
     def open_app(args: OpenApp) -> Reply:
         desktop.open_app(args.app)
@@ -139,4 +144,49 @@ def desktop_capabilities(
                 None,
             ),
         )
+    if calendar is not None:
+        registry.update(calendar_capabilities(calendar))
     return registry
+
+
+def calendar_capabilities(calendar: Calendar) -> dict[str, Capability]:
+    def prepare(args: CalendarRequest, *, create: bool) -> Reply:
+        try:
+            text, draft = calendar.prepare(args.text, create=create)
+        except CalendarError as error:
+            return Reply(str(error), None, "error")
+        if create and draft is not None:
+            return Reply(
+                text,
+                None,
+                "confirm",
+                follow_up=Intent("confirm_calendar_event", {"draft": draft}),
+            )
+        return Reply(text, None)
+
+    def confirm(args: CalendarConfirmation) -> Reply:
+        try:
+            return Reply(calendar.confirm(args.draft), None)
+        except CalendarError as error:
+            return Reply(str(error), None, "error")
+
+    return {
+        "list_calendar_events": capability(
+            "Consulta la agenda de Google Calendar.",
+            CalendarRequest,
+            lambda args: prepare(args, create=False),
+            announce_wait=True,
+        ),
+        "prepare_calendar_event": capability(
+            "Prepara un evento de Google Calendar.",
+            CalendarRequest,
+            lambda args: prepare(args, create=True),
+            announce_wait=True,
+        ),
+        "confirm_calendar_event": capability(
+            "Guarda un evento previamente confirmado.",
+            CalendarConfirmation,
+            confirm,
+            Reply("Primero confirma la propuesta en la conversación.", None, "denied"),
+        ),
+    }

@@ -33,6 +33,9 @@ CAPABILITIES = frozenset(
         "standby",
         "shutdown",
         "summarize_notes",
+        "list_calendar_events",
+        "prepare_calendar_event",
+        "confirm_calendar_event",
     }
 )
 

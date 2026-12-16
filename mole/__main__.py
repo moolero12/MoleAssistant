@@ -55,6 +55,9 @@ def parser() -> argparse.ArgumentParser:
         help="Genera respuestas habladas en el VPS.",
     )
     talk.add_argument(
+        "--remote-calendar", action="store_true", help="Habilita Google Calendar."
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -161,7 +164,13 @@ def main(argv: list[str] | None = None) -> int:
                 if cue is not None:
                     local_audio.check_output(args.output_device)
                 respond = None
-                if args.commands or args.remote_notes or args.remote_speech:
+                if (
+                    args.commands
+                    or args.remote_notes
+                    or args.remote_speech
+                    or args.remote_calendar
+                ):
+                    from .commands.calendar import FastApiCalendar
                     from .commands.engine import CommandEngine, CommandSession
                     from .commands.notes import FastApiNotes
                     from .commands.speech import FastApiSpeech
@@ -174,6 +183,9 @@ def main(argv: list[str] | None = None) -> int:
                                 WindowsDesktop(),
                                 notes=FastApiNotes.from_environment()
                                 if args.remote_notes
+                                else None,
+                                calendar=FastApiCalendar.from_environment()
+                                if args.remote_calendar
                                 else None,
                             )
                         ),
