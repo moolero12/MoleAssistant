@@ -1,6 +1,7 @@
 """Add calendar routes to the existing private M.O.L.E. API."""
 
 import json
+import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -145,7 +146,10 @@ def interpret_backup(payload: dict) -> dict:
 
 zone = ZoneInfo(ZONE_NAME)
 service = CalendarService(
-    GoogleCalendar(Path("/etc/mole-calendar/google.json"), zone),
+    GoogleCalendar(
+        Path(os.getenv("MOLE_GOOGLE_CREDENTIAL", "/etc/mole-calendar/google.json")),
+        zone,
+    ),
     interpret,
     zone,
     fallback=interpret_backup,

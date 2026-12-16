@@ -1,0 +1,7 @@
+services:
+  api:
+    # The existing private gateways and Langfuse tunnel are bound to VPS loopback.
+    network_mode: host
+    ports: !reset []
+    command: ["python", "-m", "uvicorn", "intent_entry:app", "--host", "127.0.0.1", "--port", "18890", "--limit-concurrency", "8", "--no-proxy-headers"]
+    restart: unless-stopped
