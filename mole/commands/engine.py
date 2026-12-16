@@ -26,6 +26,7 @@ from .contracts import (
     Reply,
     Research,
 )
+from .help_text import capability_help
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .interpretation import Classifier, interpret
 from .registry import Capability, desktop_capabilities
@@ -208,12 +209,9 @@ class CommandEngine:
             and state["reply"].status == "ok"
             and self._allowed != frozenset(self._registry)
         ):
-            available = [
-                item.description
-                for name, item in self._registry.items()
-                if name in self._allowed
-            ]
-            return {"reply": Reply(" ".join(available), None)}
+            return {
+                "reply": capability_help(self._allowed.intersection(self._registry))
+            }
         return {"reply": state["reply"]}
 
     @staticmethod

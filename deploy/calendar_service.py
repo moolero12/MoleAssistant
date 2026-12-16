@@ -387,7 +387,7 @@ class CalendarService:
             }
         return {
             "text": f"{clean_title(decision.title)}. Desde el {display_time(decision.start, self._zone)} "
-            f"hasta el {display_time(decision.end, self._zone)}. Calendario principal.",
+            f"hasta el {display_time(decision.end, self._zone)}. ¿Quieres guardarlo en tu calendario principal?",
             "draft": self._save_draft(decision),
         }
 

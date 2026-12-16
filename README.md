@@ -1,9 +1,10 @@
 # M.O.L.E.
 
 M.O.L.E. (Modular Orchestrator for Logic and Execution) is a personal voice
-assistant for Windows. It recognizes Spanish commands locally after the wake
-phrase or a push-to-talk turn, runs authorized actions, and plays prerecorded
-Spanish responses.
+assistant for Windows and a private Telegram chat. The desktop recognizes
+Spanish speech locally after the wake phrase or push-to-talk. Replies use
+the local voice bank or stream in Mole's voice from the VPS. The Telegram
+channel accepts text or voice notes and replies in the chat.
 
 ## Start the app
 

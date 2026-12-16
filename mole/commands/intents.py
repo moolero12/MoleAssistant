@@ -30,9 +30,15 @@ PHRASES = {
     ("hola", "buenas", "buenos dias", "buenas tardes", "buenas noches"): Intent(
         "greet"
     ),
-    ("que puedes hacer", "ayuda", "que sabes hacer", "que comandos tienes"): Intent(
-        "help"
-    ),
+    (
+        "que puedes hacer",
+        "ayuda",
+        "que sabes hacer",
+        "que comandos tienes",
+        "en que me puedes ayudar",
+        "que funciones tienes",
+        "para que sirves",
+    ): Intent("help"),
     (
         "sube el volumen",
         "aumenta el volumen",
