@@ -54,6 +54,28 @@ class Notes(Protocol):
     def summarize(self) -> NotesSummary: ...
 
 
+class ResearchQuery(Arguments):
+    query: str = Field(min_length=3, max_length=256)
+
+
+class ResearchSource(Arguments):
+    title: str = Field(min_length=1, max_length=180, pattern=r"^[^\r\n]+$")
+    url: str = Field(max_length=1500, pattern=r"^https?://[^\s<>\\]+$")
+
+
+class ResearchAnswer(Arguments):
+    text: str = Field(min_length=1, max_length=4000)
+    sources: list[ResearchSource] = Field(min_length=1, max_length=5)
+
+
+class ResearchError(Exception):
+    """A safe, user-facing research adapter failure."""
+
+
+class Research(Protocol):
+    def investigate(self, query: str) -> ResearchAnswer: ...
+
+
 class CalendarError(Exception):
     """A safe, user-facing calendar adapter failure."""
 

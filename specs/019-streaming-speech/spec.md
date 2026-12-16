@@ -24,6 +24,8 @@ result are independent of speech availability.
   Keep the displayed response and the order and meaning of the spoken content.
   Expand numeric days and years when a date already includes a month name,
   such as `17 de diciembre`.
+  Spell out isolated numbers, decimals and dotted versions for speech.
+  Keep the exact written form on screen.
   Read a clock time such as `23:59` as “once y cincuenta y nueve de la noche”.
   When a colon follows the time in a list, use a pause before the event title.
   Keep paragraph pauses and associate spoken table values with their column

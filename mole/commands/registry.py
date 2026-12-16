@@ -20,6 +20,9 @@ from .contracts import (
     NotesError,
     OpenApp,
     Reply,
+    Research,
+    ResearchError,
+    ResearchQuery,
     StartTimer,
     TimerTarget,
     Volume,
@@ -72,6 +75,7 @@ def desktop_capabilities(
     timers: Timers | None = None,
     *,
     calendar: Calendar | None = None,
+    research: Research | None = None,
 ) -> dict[str, Capability]:
     def open_app(args: OpenApp) -> Reply:
         desktop.open_app(args.app)
@@ -177,7 +181,44 @@ def desktop_capabilities(
         registry["help"] = capability(
             calendar_help.description, Arguments, explain_calendar
         )
+    if research is not None:
+        registry["research_web"] = web_capability(research)
+        previous_help = registry["help"]
+
+        def explain_web(args: Arguments) -> Reply:
+            text = (
+                previous_help.handler(args).text
+                + " También puedo buscar información en internet."
+            )
+            return Reply(text, HELP.clip, speech_text=text)
+
+        registry["help"] = capability(previous_help.description, Arguments, explain_web)
     return registry
+
+
+def web_capability(research: Research) -> Capability:
+    def investigate(args: ResearchQuery) -> Reply:
+        try:
+            answer = research.investigate(args.query)
+        except ResearchError as error:
+            return Reply(str(error), None, "error")
+        # Source URLs stay visible for verification without interrupting the narration.
+        sources = "\n".join(
+            f"- {source.url}"
+            if source.title == source.url
+            else f"- {source.title}\n  {source.url}"
+            for source in answer.sources
+        )
+        return Reply(
+            f"{answer.text}\n\n## Fuentes\n{sources}", None, speech_text=answer.text
+        )
+
+    return capability(
+        "Busca información pública y devuelve un resumen con fuentes.",
+        ResearchQuery,
+        investigate,
+        announce_wait=True,
+    )
 
 
 def timer_capabilities(timers: Timers) -> dict[str, Capability]:
