@@ -6,6 +6,11 @@ Spanish speech locally after the wake phrase or push-to-talk. Replies use
 the local voice bank or stream in Mole's voice from the VPS. The Telegram
 channel accepts text or voice notes and replies in the chat.
 
+For the bootcamp assessment, start with the [technical delivery](docs/DELIVERY.md).
+The [deployment guide](docs/DEPLOYMENT.md) covers the API and Langfuse Compose
+stacks. See the [privacy notice](docs/PRIVACY.md) for what each integration
+processes and the controls available to the operator.
+
 ## Start the app
 
 From the repository root in PowerShell, with uv installed, run:
@@ -50,8 +55,8 @@ Run the same quality checks locally in the locked environment.
 
 ```powershell
 uv sync --locked
-uv run --locked ruff check mole scripts tests voice-downloader
-uv run --locked ruff format --check mole scripts tests voice-downloader
+uv run --locked ruff check mole deploy scripts tests voice-downloader
+uv run --locked ruff format --check mole deploy scripts tests voice-downloader
 uv run --locked mypy
 uv run --locked pytest --cov=mole.commands.engine --cov=mole.commands.intents --cov=mole.evaluate --cov=mole.telemetry --cov=mole.voice --cov=mole.wake --cov=mole.wake_eval --cov=voice-downloader --cov-report=term-missing --cov-fail-under=80
 ```

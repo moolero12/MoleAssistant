@@ -5,6 +5,7 @@ from threading import Lock
 from app import (
     GROQ_MODEL,
     GROQ_URL,
+    RESEARCH_URL,
     ProviderError,
     app,
     credential,
@@ -29,7 +30,7 @@ class ResearchRequest(BaseModel):
 def search(payload: dict) -> dict:
     # This gateway has its own token and no access to the primary agent workspace.
     return provider_json(
-        "http://127.0.0.1:18790/tools/invoke",
+        RESEARCH_URL,
         credential("research-token"),
         payload,
         timeout=16,

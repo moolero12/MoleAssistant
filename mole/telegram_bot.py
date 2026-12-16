@@ -53,7 +53,7 @@ ALLOWED = frozenset(
     }
 )
 HELP = (
-    "Soy M.O.L.E. Puedes escribirme o enviarme una nota de voz de hasta treinta segundos.\n\n"
+    "Soy M.O.L.E., un asistente con IA. Puedes escribirme o enviarme una nota de voz de hasta treinta segundos.\n\n"
     + "".join(run.text for run in markdown_runs(capability_help(ALLOWED).text)).strip()
 )
 
