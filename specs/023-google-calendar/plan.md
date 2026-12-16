@@ -11,10 +11,11 @@ On the VPS gateway, provision the `calendar` agent with
 `agents.defaults.authInheritance.agentId` and
 `agents.defaults.systemAgent.agentId` to `main` so notes keep the default
 agent. Set the calendar workspace to the empty directory
-`/home/node/.openclaw/workspace-calendar`. On the deployed gateway the
-global tool allowlist contains `read`. For `agents.entries.calendar.tools`,
-allow only `read` and deny `read` so this agent has no tool access. Validate
-the candidate with the installed OpenClaw version before restarting.
+`/home/node/.openclaw/workspace-calendar`. Keep `tools.fs.workspaceOnly` enabled
+and allow only `read` for the calendar agent. Keep that workspace free of
+personal data, credentials and links to other directories. An explicit tool
+allowlist that resolves to zero tools stops the request before inference.
+Validate the candidate with the installed OpenClaw version before applying it.
 The application calls it as `openclaw/calendar`.
 
 ## Authorize a Google account
