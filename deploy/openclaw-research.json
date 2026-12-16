@@ -1,0 +1,21 @@
+{
+  "gateway": {
+    "mode": "local",
+    "auth": {"mode": "token"},
+    "controlUi": {"enabled": false}
+  },
+  "agents": {
+    "ownership": "explicit",
+    "entries": {
+      "research": {
+        "workspace": "/home/node/.openclaw/workspace-research",
+        "tools": {"allow": ["web_search"]}
+      }
+    }
+  },
+  "tools": {
+    "allow": ["web_search"],
+    "fs": {"workspaceOnly": true},
+    "web": {"search": {"provider": "parallel-free"}}
+  }
+}

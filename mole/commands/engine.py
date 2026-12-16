@@ -15,9 +15,19 @@ from pydantic import ValidationError
 from ..telemetry import Outcome, Phase, finish_as, phase
 from ..timers import Timers
 from .calendar_intents import calendar_intent
-from .contracts import Arguments, Calendar, Desktop, DesktopError, Intent, Notes, Reply
+from .contracts import (
+    Arguments,
+    Calendar,
+    Desktop,
+    DesktopError,
+    Intent,
+    Notes,
+    Reply,
+    Research,
+)
 from .intents import CANCEL, CONFIRM, normalize, resolve
 from .registry import Capability, desktop_capabilities
+from .research import research_intent
 
 UNKNOWN = Reply(
     "No he entendido el comando. Di «qué puedes hacer» para ver opciones.",
@@ -92,8 +102,11 @@ class CommandEngine:
         notes: Notes | None = None,
         timers: Timers | None = None,
         calendar: Calendar | None = None,
+        research: Research | None = None,
     ) -> None:
-        self._registry = desktop_capabilities(desktop, notes, timers, calendar=calendar)
+        self._registry = desktop_capabilities(
+            desktop, notes, timers, calendar=calendar, research=research
+        )
         self._allowed = frozenset(self._registry) if allowed is None else allowed
         graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
@@ -268,7 +281,11 @@ class CommandSession:
                 )
 
             # Local commands win before a calendar utterance can leave the computer.
-            intent = resolve(normalized) or calendar_intent(normalized, text)
+            intent = (
+                resolve(normalized)
+                or research_intent(text)
+                or calendar_intent(normalized, text)
+            )
             turn = self._engine._invoke(
                 {"intent": intent}
                 if intent is not None

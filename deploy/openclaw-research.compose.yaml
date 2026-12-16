@@ -1,0 +1,30 @@
+name: mole-research
+services:
+  gateway:
+    image: ghcr.io/openclaw/openclaw:2026.12.13@sha256:9e97ea5550ee4ebfc5074ab11b137a77fbd685058b84813ea335c8205e4ea141
+    init: true
+    user: "1000:1000"
+    entrypoint: ["node", "dist/index.js"]
+    command: ["gateway", "--bind", "lan"]
+    restart: unless-stopped
+    env_file: [gateway.env]
+    environment:
+      HOME: /home/node
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:18790:18789"
+    volumes:
+      - ./state:/home/node/.openclaw
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=128m
+      - /home/node/.cache:uid=1000,gid=1000,mode=0700,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

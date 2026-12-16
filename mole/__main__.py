@@ -59,6 +59,9 @@ def parser() -> argparse.ArgumentParser:
         "--remote-calendar", action="store_true", help="Habilita Google Calendar."
     )
     talk.add_argument(
+        "--remote-research", action="store_true", help="Habilita la investigación web."
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -173,11 +176,13 @@ def main(argv: list[str] | None = None) -> int:
                     or args.remote_notes
                     or args.remote_speech
                     or args.remote_calendar
+                    or args.remote_research
                 ):
                     from .commands.calendar import FastApiCalendar
                     from .commands.contracts import Reply
                     from .commands.engine import CommandEngine, CommandSession
                     from .commands.notes import FastApiNotes
+                    from .commands.research import FastApiResearch
                     from .commands.speech import FastApiSpeech
                     from .commands.voice_bridge import present_reply, voice_responder
                     from .commands.windows import WindowsDesktop
@@ -211,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
                             timers=timers,
                             calendar=FastApiCalendar.from_environment()
                             if args.remote_calendar
+                            else None,
+                            research=FastApiResearch.from_environment()
+                            if args.remote_research
                             else None,
                         )
                     )

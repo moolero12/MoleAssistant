@@ -86,7 +86,7 @@ def test_speech_text_reads_structured_agenda_in_spanish() -> None:
             "El treinta y uno de diciembre del mil novecientos noventa y nueve.",
         ),
         ("El 29 de febrero.", "El veintinueve de febrero."),
-        ("El 31 de febrero.", "El 31 de febrero."),
+        ("El 31 de febrero.", "El treinta y uno de febrero."),
     ],
 )
 def test_speech_text_reads_dates_with_month_names(text: str, spoken: str) -> None:
@@ -138,7 +138,19 @@ def test_speech_text_reads_clock_times_and_list_labels(text: str, spoken: str) -
             "Quedan tres coma cinco gigabytes y veintiún megabytes.",
         ),
         ("Recorrido de 1 km.", "Recorrido de un kilómetro."),
-        ("Windows 11 y Python 3.12.", "Windows 11 y Python 3.12."),
+        ("Windows 11 y Python 3.12.", "Windows once y Python tres punto doce."),
+        (
+            "Quedan 27 tareas y 0,05 horas.",
+            "Quedan veintisiete tareas y cero coma cero cinco horas.",
+        ),
+        (
+            "La versión 0.121.3 corrige 105 fallos.",
+            "La versión cero punto ciento veintiuno punto tres corrige ciento cinco fallos.",
+        ),
+        (
+            "Resultado de −15 y código 007.",
+            "Resultado de menos quince y código cero cero siete.",
+        ),
         (
             "Vuelve a https://example.com/informe?clave=oculta.",
             "Vuelve a example punto com.",
