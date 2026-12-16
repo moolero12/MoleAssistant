@@ -130,6 +130,11 @@ See the [command specification](specs/004-command-orchestration/spec.md).
 
 ## Local timers
 
+You can ask for the same action in different ways. M.O.L.E. first tries
+local routing and uses the private VPS to interpret unresolved requests.
+For example, «Ponme una cuenta atrás de dos minutos» starts a timer and
+«Hazle un hueco al ensayo para mañana» opens a calendar proposal.
+
 When M.O.L.E. asks for a missing detail or confirmation, wait for
 **Esperando tu respuesta…** and answer directly. For example, say «Pon un
 temporizador» and then «dos minutos». The same rule applies to calendar
