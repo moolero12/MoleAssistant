@@ -5,12 +5,14 @@ import tkinter as tk
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from math import ceil
 from pathlib import Path
 from tkinter import ttk
 
 from .chat_markdown import markdown_runs
 from .desktop_dpi import animations_enabled, desktop_scale
+from .timers import countdown
 from .voice_indicator import INDICATOR_SIZE, VoiceIndicator, VoiceState
 from .window_chrome import style_title_bar
 
@@ -178,7 +180,7 @@ class ChatWindow:
         main = tk.Frame(root, bg=SURFACE)
         main.grid(row=0, column=1, sticky="nsew")
         main.columnconfigure(0, weight=1)
-        main.rowconfigure(1, weight=1)
+        main.rowconfigure(2, weight=1)
         header = tk.Frame(
             main, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
@@ -208,9 +210,23 @@ class ChatWindow:
         else:
             root.state("zoomed")
 
+        self._tasks_panel = tk.Frame(
+            main, bg=PANEL, highlightbackground=LINE, highlightthickness=1
+        )
+        self._tasks_panel.grid(
+            row=1, column=0, sticky="ew", padx=(px(26), px(17)), pady=(px(10), 0)
+        )
+        self._tasks_panel.grid_remove()
+        task_header = tk.Frame(self._tasks_panel, bg=PANEL)
+        task_header.pack(fill="x", padx=px(12), pady=px(6))
+        label(task_header, "Tareas activas", bold=True, bg=PANEL).pack(side="left")
+        self._tasks_hint = label(task_header, "", size=10, bg=PANEL, fg=MUTED)
+        self._tasks_hint.pack(side="right")
+        self._task_rows: dict[int, tuple[tk.Frame, tk.Label]] = {}
+
         exchange = tk.Frame(main, bg=SURFACE)
         exchange.grid(
-            row=1, column=0, sticky="nsew", padx=(px(26), px(17)), pady=px(19)
+            row=2, column=0, sticky="nsew", padx=(px(26), px(17)), pady=px(19)
         )
         exchange.columnconfigure(0, weight=1)
         exchange.rowconfigure(0, weight=1)
@@ -329,7 +345,7 @@ class ChatWindow:
         footer = tk.Frame(
             main, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
-        footer.grid(row=2, column=0, sticky="ew")
+        footer.grid(row=3, column=0, sticky="ew")
         self.talk_button = action(
             footer, "Mantén pulsado para hablar", primary=True, scale=self._scale
         )
@@ -344,6 +360,43 @@ class ChatWindow:
         )
         shortcuts.configure(wraplength=px(190), justify="left")
         shortcuts.pack(side="left")
+
+    def show_active_tasks(
+        self,
+        timers: tuple[tuple[int, int], ...],
+        cancel_timer: Callable[[int], None],
+    ) -> None:
+        if not self._tasks_panel.grid_info():
+            self._tasks_panel.grid()
+        count = len(timers)
+        hint = f"En curso: {count}" if count else "Sin tareas activas"
+        if self._tasks_hint.cget("text") != hint:
+            self._tasks_hint.configure(text=hint)
+        active = {number for number, _ in timers}
+        for number in self._task_rows.keys() - active:
+            row, _ = self._task_rows.pop(number)
+            row.destroy()
+        # Keep widgets and keyboard focus while the countdown ticks.
+        for number, seconds in timers:
+            if number not in self._task_rows:
+                row = tk.Frame(self._tasks_panel, bg=PANEL)
+                row.pack(fill="x", padx=self._px(12), pady=(0, self._px(5)))
+                label(row, f"Temporizador {number}", size=10, bg=PANEL).pack(
+                    side="left"
+                )
+                button = action(
+                    row, "Cancelar", partial(cancel_timer, number), scale=self._scale
+                )
+                button.configure(pady=self._px(3))
+                button.pack(side="right")
+                remaining = label(row, "", bold=True, bg=PANEL, fg=ACCENT)
+                remaining.configure(font=("Consolas", 12, "bold"))
+                remaining.pack(side="right", padx=self._px(12))
+                self._task_rows[number] = row, remaining
+            remaining = self._task_rows[number][1]
+            value = countdown(seconds)
+            if remaining.cget("text") != value:
+                remaining.configure(text=value)
 
     def _px(self, units: int) -> int:
         return ceil(units * self._scale)

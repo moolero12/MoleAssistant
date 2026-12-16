@@ -121,7 +121,7 @@ class DownloaderTests(unittest.TestCase):
         clips = download.load_catalog(download.ROOT / "catalog.es-ES.json")
         self.assertEqual(
             Counter(clip.pack for clip in clips.values()),
-            {"essential": 60, "extended": 120, "future": 60},
+            {"essential": 68, "extended": 120, "future": 60},
         )
         self.assertEqual(len({clip.text for clip in clips.values()}), len(clips))
         self.assertTrue(
@@ -305,12 +305,12 @@ class DownloaderTests(unittest.TestCase):
             catalog=catalog,
         )
         self.assertEqual(result, 0, output)
-        self.assertEqual(len(self.api.posts), 240)
+        self.assertEqual(len(self.api.posts), 248)
         self.assertEqual(self.api.posts[0], (download.PREVIEW_ID, VOICE))
-        self.assertEqual(len(list(self.output.rglob("*.wav"))), 240)
+        self.assertEqual(len(list(self.output.rglob("*.wav"))), 248)
         result, output = self.run_cli("--validate", credentials=False, catalog=catalog)
         self.assertEqual(result, 0, output)
-        self.assertIn("WAV válidos: 240/240", output)
+        self.assertIn("WAV válidos: 248/248", output)
 
 
 class ApiTests(unittest.TestCase):

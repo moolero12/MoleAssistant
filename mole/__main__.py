@@ -8,7 +8,8 @@ from pathlib import Path
 from . import local_audio
 from .assets import bank_asset
 from .telemetry import DEFAULT_LOG, configure, metrics_arguments
-from .voice import VoiceError
+from .timers import Timers
+from .voice import SpokenReply, VoiceError
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -164,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
                 if cue is not None:
                     local_audio.check_output(args.output_device)
                 respond = None
+                timers = None
+                timer_notice = None
                 if (
                     args.commands
                     or args.remote_notes
@@ -171,12 +174,33 @@ def main(argv: list[str] | None = None) -> int:
                     or args.remote_calendar
                 ):
                     from .commands.calendar import FastApiCalendar
+                    from .commands.contracts import Reply
                     from .commands.engine import CommandEngine, CommandSession
                     from .commands.notes import FastApiNotes
                     from .commands.speech import FastApiSpeech
-                    from .commands.voice_bridge import voice_responder
+                    from .commands.voice_bridge import present_reply, voice_responder
                     from .commands.windows import WindowsDesktop
 
+                    timers = Timers()
+                    speech = (
+                        FastApiSpeech.from_environment().play_stream
+                        if args.remote_speech
+                        else None
+                    )
+
+                    def announce_timer(number: int) -> SpokenReply:
+                        return present_reply(
+                            Reply(
+                                f"Ha terminado el temporizador {number}.",
+                                "timer.finished",
+                            ),
+                            args.audio_dir,
+                            args.output_device,
+                            defer_playback=True,
+                            stream=speech,
+                        )
+
+                    timer_notice = announce_timer
                     respond = voice_responder(
                         CommandSession(
                             CommandEngine(
@@ -184,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
                                 notes=FastApiNotes.from_environment()
                                 if args.remote_notes
                                 else None,
+                                timers=timers,
                                 calendar=FastApiCalendar.from_environment()
                                 if args.remote_calendar
                                 else None,
@@ -191,9 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                         args.audio_dir,
                         args.output_device,
-                        stream=FastApiSpeech.from_environment().play_stream
-                        if args.remote_speech
-                        else None,
+                        stream=speech,
                         defer_playback=True,
                     )
                 wake_mode = None
@@ -257,6 +280,8 @@ def main(argv: list[str] | None = None) -> int:
                         respond=respond,
                         recorder=recorder,
                         wake=wake_mode,
+                        timers=timers,
+                        timer_notice=timer_notice,
                     )
                 except tk.TclError as error:
                     raise VoiceError(

@@ -2,7 +2,7 @@
 
 The VPS adds `deploy/calendar_entry.py` and `deploy/calendar_service.py` to
 `/opt/mole-api`. Install `deploy/mole-calendar.conf` as
-`/etc/systemd/system/mole-api.service.d/90-calendar.conf`, then reload systemd
+`/etc/systemd/system/mole-api.service.d/zz-calendar.conf`, then reload systemd
 and restart `mole-api`. The entry point imports the existing FastAPI app.
 It reads the calendar credentials from `/etc/mole-calendar/google.json`.
 

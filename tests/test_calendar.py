@@ -1,10 +1,19 @@
 import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, call
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from deploy.calendar_service import CalendarFailure, CalendarService, DraftExpired
+from deploy.calendar_service import (
+    CalendarFailure,
+    CalendarService,
+    Credentials,
+    DraftExpired,
+    GoogleCalendar,
+    Listing,
+    NewEvent,
+)
 from mole.commands.engine import CommandEngine, CommandSession
 
 
@@ -96,3 +105,37 @@ def test_calendar_agenda_and_direct_tool_cannot_apply_draft():
     denied = direct.invoke({"draft": "1" * 32})
     assert denied["status"] == "denied"
     presenter.confirm.assert_not_called()
+
+
+def test_google_calendar_uses_fixed_primary_calendar_and_no_invite_payload(
+    tmp_path, monkeypatch
+):
+    identifier = "a" * 32
+    transport = Mock(
+        side_effect=[
+            {"access_token": "fixture"},
+            {"items": [{"summary": "Ensayo", "start": {"date": "2026-12-17"}}]},
+            {"access_token": "fixture"},
+            {"id": identifier},
+        ]
+    )
+    monkeypatch.setattr("deploy.calendar_service.request_json", transport)
+    google = GoogleCalendar(tmp_path / "secret.json", UTC)
+    credentials = Credentials(
+        client_id="fixture", client_secret="fixture", refresh_token="fixture"
+    )
+    event = NewEvent.model_validate(event_decision())
+    bounds = Listing(kind="list", start=event.start, end=event.end)
+
+    assert "Todo el día · Ensayo" in google.list(credentials, bounds)
+    google.insert(credentials, event, identifier)
+
+    refresh, read, _, write = [item.args[0] for item in transport.call_args_list]
+    assert urlsplit(refresh.full_url).hostname == "oauth2.googleapis.com"
+    assert "refresh_token" in parse_qs(refresh.data.decode())
+    assert urlsplit(read.full_url).path.endswith("/calendars/primary/events")
+    assert parse_qs(urlsplit(read.full_url).query)["singleEvents"] == ["true"]
+    assert parse_qs(urlsplit(write.full_url).query)["sendUpdates"] == ["none"]
+    payload = json.loads(write.data)
+    assert payload["id"] == identifier
+    assert "attendees" not in payload

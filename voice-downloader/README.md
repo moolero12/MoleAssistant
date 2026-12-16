@@ -1,10 +1,9 @@
 # M.O.L.E. voice downloader
 
-The active speech bank can be generated with
-[Chatterbox](../specs/015-chatterbox-voice-bank/spec.md). Use a separate
-`--output` directory for any ElevenLabs batch when Chatterbox is active.
+The [Pocket TTS procedure](../specs/020-pocket-voice-bank/spec.md) generates
+the active speech bank. Use a separate `--output` directory for ElevenLabs.
 
-Generate and download 240 prerecorded responses in Castilian Spanish with the
+Generate and download 248 prerecorded responses in Castilian Spanish with the
 Eleven v4 text-to-speech API. The downloader uses Python 3.12 or later and the
 standard library. Run the commands from this directory.
 
@@ -17,10 +16,10 @@ python download.py --clip startup.ready
 ```
 
 These commands run offline and show the number of pending requests, characters
-and estimated credits. The current catalog contains 60 essential clips (1,727
+and estimated credits. The current catalog contains 68 essential clips (2,054
 characters), 120 extended clips (3,990 characters) and 60 clips for future
-capabilities (1,933 characters). The standard-rate estimate for all 240 clips
-is 7,650 credits. The account check reports the estimate used during execution.
+capabilities (1,933 characters). The standard-rate estimate for all 248 clips
+is 7,977 credits. The account check reports the estimate used during execution.
 
 Edit `catalog.es-ES.json` in UTF-8. Keep clip IDs stable because M.O.L.E. can refer
 to them when selecting replies. The `register` field marks optional `sir`

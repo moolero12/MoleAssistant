@@ -128,6 +128,26 @@ percentage points or set its mute state. Voice replies use the existing
 Spanish bank and fall back to text when an asset or output is unavailable.
 See the [command specification](specs/004-command-orchestration/spec.md).
 
+## Local timers
+
+Say «Pon un temporizador de diez minutos» or «Pon un temporizador de un minuto
+y treinta segundos». **Tareas activas** shows the remaining time and a
+**Cancelar** button per timer. Ask «¿Cuánto queda?» or say «Cancela el
+temporizador dos». «Cancélalo» works when a single timer is active.
+
+Up to three timers run while the app stays open. At expiry, the app posts a
+message and plays the timer clip from the local Pocket TTS bank. If the
+microphone or speaker is busy, the reminder audio waits its turn. The panel
+shows exact countdowns offline. With VPS speech enabled, Mole can also say
+the exact remaining time aloud.
+
+## Google Calendar
+
+Say «¿Qué tengo mañana?» to read your agenda or «Agenda una reunión mañana
+a las diez» to prepare an event. Review the title and time before saying
+«Sí» to add it to your primary calendar. See the [calendar setup](specs/023-google-calendar/plan.md)
+to authorize your Google account.
+
 ## VPS notes from Windows
 
 With the SSH alias `vps-codex` available, the normal launcher connects to the

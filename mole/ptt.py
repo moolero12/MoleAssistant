@@ -1,6 +1,7 @@
 """Hold-to-talk window with a worker that owns capture and recognition."""
 
 import tkinter as tk
+from collections import deque
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from typing import Any
 from .chat_window import ChatWindow, Message
 from .desktop_dpi import enable_native_dpi
 from .telemetry import Outcome, Phase, Recorder, finish_as, phase
+from .timers import Timers
 from .voice import (
     MAX_RECORDING_SECONDS,
     SpokenReply,
@@ -36,6 +38,8 @@ def show_ptt(
     respond: VoiceResponder | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
+    timers: Timers | None = None,
+    timer_notice: Callable[[int], SpokenReply] | None = None,
 ) -> None:
     enable_native_dpi()
     root = tk.Tk()
@@ -58,6 +62,7 @@ def show_ptt(
     wake_opened = Event()
     wake_results: SimpleQueue[bool | Exception] = SimpleQueue()
     automatic_capture = False
+    timer_audio: deque[tuple[Message, StreamPlayback]] = deque()
 
     def run(automatic: WakeMode | None) -> None:
         try:
@@ -364,6 +369,30 @@ def show_ptt(
                 waking.set()
         return "break"
 
+    def cancel_timer(number: int) -> None:
+        if timers is not None:
+            timers.cancel(number)
+            view.show_active_tasks(timers.active(), cancel_timer)
+
+    def poll_timers() -> None:
+        if timers is None or closing:
+            return
+        active, expired = timers.poll()
+        view.show_active_tasks(active, cancel_timer)
+        for number in expired:
+            if timer_notice is None:
+                view.reply(f"Ha terminado el temporizador {number}.", audio=False)
+                continue
+            reply = timer_notice(number)
+            message = view.reply(reply.text, audio=reply.stream is not None)
+            if reply.stream is not None:
+                timer_audio.append((message, reply.stream))
+        # Expiry notices use the same half-duplex handoff as replay.
+        if timer_audio and not busy and held is None:
+            message, play = timer_audio.popleft()
+            request_playback(message, play)
+        root.after(200, poll_timers)
+
     def stop(source: str) -> str:
         nonlocal held
         if source == held:
@@ -422,4 +451,6 @@ def show_ptt(
     root.bind("<FocusOut>", focus_changed)
     root.protocol("WM_DELETE_WINDOW", close)
     root.after_idle(wait_for_wake)
+    if timers is not None:
+        root.after_idle(poll_timers)
     root.mainloop()

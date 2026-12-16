@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from .contracts import Intent
+from .timer_intents import resolve_timer
 
 OPEN_APP = re.compile(
     r"(?:y )?(?:abre|abrir|puedes abrir|podrias abrir|arranca|inicia|pon en marcha) (.+)"
@@ -84,6 +85,9 @@ def resolve(normalized: str) -> Intent | None:
     known = ALIASES.get(normalized)
     if known is not None:
         return known
+    timer = resolve_timer(normalized)
+    if timer is not None:
+        return timer
     match = OPEN_APP.fullmatch(normalized)
     if match is None:
         return None
