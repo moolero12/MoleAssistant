@@ -59,7 +59,87 @@ def test_remaining_time_uses_local_prompt_only_if_remote_audio_has_not_started(
 
 
 def test_speech_text_removes_markdown_and_keeps_the_reply_together() -> None:
-    assert speech_text("**Hola.**\n- Otra pregunta.") == "Hola.\nOtra pregunta."
+    assert speech_text("**Hola.**\n- Otra pregunta.") == "Hola.\n\nOtra pregunta."
+
+
+def test_speech_text_reads_structured_agenda_in_spanish() -> None:
+    assert speech_text(
+        "## Agenda\n\n1. 17/12/2026 a las 09:30 · **Presentación**\n"
+        "2. 18/12/2026 a las 01:15 · Revisión"
+    ) == (
+        "Agenda.\n"
+        "diecisiete de diciembre de dos mil veintiséis a las nueve y media. Presentación.\n"
+        "dieciocho de diciembre de dos mil veintiséis a la una y cuarto. Revisión."
+    )
+
+
+def test_speech_text_keeps_link_labels_and_expands_source_names() -> None:
+    assert (
+        speech_text(
+            "## Siguiente paso\n- Consulta [las notas](https://example.com) en `decisiones.md`."
+        )
+        == "Siguiente paso.\nConsulta las notas en decisiones punto eme de."
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("Apertura a las 09:00.", "Apertura a las nueve."),
+        ("Cierre a las 23:59.", "Cierre a las once y cincuenta y nueve de la noche."),
+        ("- **23:59:** Cierre", "once y cincuenta y nueve de la noche. Cierre."),
+        ("- **09:00:** Apertura", "nueve. Apertura."),
+        ("Reunión a las 13 : 15.", "Reunión a la una y cuarto de la tarde."),
+        ("Cita a las 21:30 de la noche.", "Cita a las nueve y media de la noche."),
+        ("A las 12:00.", "A las doce del mediodía."),
+        ("A las 13:15.", "A la una y cuarto de la tarde."),
+        ("Cambio de día a las 00:00.", "Cambio de día a las doce de la noche."),
+    ],
+)
+def test_speech_text_reads_clock_times_and_list_labels(text: str, spoken: str) -> None:
+    assert speech_text(text) == spoken
+
+
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        (
+            "Quedan 1.250,50 €.",
+            "Quedan mil doscientos cincuenta euros con cincuenta céntimos.",
+        ),
+        ("Pago de 0,01 €.", "Pago de un céntimo."),
+        ("Subida de +87,5 %.", "Subida de más ochenta y siete coma cinco por ciento."),
+        (
+            "Temperatura: −2,05 °C.",
+            "Temperatura: menos dos coma cero cinco grados Celsius.",
+        ),
+        (
+            "Quedan 3.5 GB y 21 MB.",
+            "Quedan tres coma cinco gigabytes y veintiún megabytes.",
+        ),
+        ("Recorrido de 1 km.", "Recorrido de un kilómetro."),
+        ("Windows 11 y Python 3.12.", "Windows 11 y Python 3.12."),
+        (
+            "Vuelve a https://example.com/informe?clave=oculta.",
+            "Vuelve a example punto com.",
+        ),
+    ],
+)
+def test_speech_text_reads_quantities_and_raw_links(text: str, spoken: str) -> None:
+    assert speech_text(text) == spoken
+
+
+def test_speech_text_reads_table_rows_with_their_column_labels() -> None:
+    assert speech_text(
+        "## Estado\n\n"
+        "| Tarea | Avance |\n| --- | --- |\n"
+        "| Demo | **87,5 %** |\n"
+        "| Documentación | 100 % |\n\n"
+        "Consulta [las notas](https://example.com)."
+    ) == (
+        "Estado.\nTarea: Demo. Avance: ochenta y siete coma cinco por ciento.\n"
+        "Tarea: Documentación. Avance: cien por ciento.\n\nConsulta las notas."
+    )
 
 
 def test_local_clip_has_priority(
