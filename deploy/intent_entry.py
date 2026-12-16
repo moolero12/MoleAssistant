@@ -42,7 +42,7 @@ class IntentRequest(BaseModel):
     opciones: list[str] = Field(min_length=1, max_length=32)
 
 
-@observe_provider("groq_directo", model=GROQ_MODEL)
+@observe_provider("groq_directo", model=GROQ_MODEL, role="classify")
 def choose(args: IntentRequest) -> dict[str, str]:
     options = sorted(set(args.opciones) | {"unknown"})
     payload = {
@@ -102,7 +102,7 @@ async def interpret(request: Request) -> dict[str, str]:
     if not slot.acquire(blocking=False):
         return {"action": "unknown", "fragment": ""}
     try:
-        with observe_request(request.headers.get("traceparent")):
+        with observe_request(request.headers.get("traceparent"), "interpretation"):
             return await run_in_threadpool(choose, args)
     except (ProviderError, OSError, IndexError):
         return {"action": "unknown", "fragment": ""}

@@ -7,7 +7,9 @@ import logging
 import os
 import secrets
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import sleep, time
@@ -23,7 +25,17 @@ from .commands.notes import FastApiNotes
 from .commands.research import FastApiResearch
 from .local_audio import recognizer
 from .telegram_api import MAX_VOICE_BYTES, Telegram, TelegramError
+from .telemetry import (
+    CLIENT_SPANS,
+    LangfuseSink,
+    Outcome,
+    Phase,
+    Recorder,
+    finish_as,
+    phase,
+)
 from .voice import VoiceError
+from .vps_observability import service_client
 
 LOG = logging.getLogger(__name__)
 MAX_VOICE_SECONDS = 30
@@ -172,6 +184,7 @@ class Bot:
         clock: Callable[[], float] = time,
         transcribe_approval: Callable[[bytes], str] | None = None,
         expects_confirmation: Callable[[], bool] | None = None,
+        recorder: Recorder | None = None,
     ) -> None:
         self.api = api
         self.state = state
@@ -180,6 +193,7 @@ class Bot:
         self.clock = clock
         self.transcribe_approval = transcribe_approval
         self.expects_confirmation = expects_confirmation
+        self.recorder = recorder
 
     def process(self, update: dict) -> None:
         update_id = update.get("update_id")
@@ -212,6 +226,11 @@ class Bot:
             return
         if peer != self.state.owner:
             return
+        # Start telemetry only after Telegram's private owner check.
+        with self.recorder.turn() if self.recorder is not None else nullcontext():
+            self._reply(message, peer, text)
+
+    def _reply(self, message: dict, peer: Peer, text: object) -> None:
         if not isinstance(text, str):
             text = self._transcript(message.get("voice"), peer.chat_id)
             if text is None:
@@ -219,6 +238,7 @@ class Bot:
         if not text.strip():
             return
         if len(text) > 256:
+            finish_as(Outcome.INVALID)
             self.api.send(
                 peer.chat_id,
                 "La petición es demasiado larga. Envíamela en una frase más corta.",
@@ -228,7 +248,8 @@ class Bot:
             "ayuda",
             "que puedes hacer",
         }:
-            self.api.send(peer.chat_id, HELP)
+            with phase(Phase.RESPONSE, capability="help"):
+                self.api.send(peer.chat_id, HELP)
             return
         reply = self.handle(text)
         output = (
@@ -238,11 +259,13 @@ class Bot:
         )
         if reply.status == "confirm":
             output += "\n\nResponde «sí» para confirmar o «cancela»."
-        for part in chunks(output):
-            self.api.send(peer.chat_id, part)
+        with phase(Phase.DELIVERY):
+            for part in chunks(output):
+                self.api.send(peer.chat_id, part)
 
     def _transcript(self, voice: object, chat: int) -> str | None:
         if not isinstance(voice, dict):
+            finish_as(Outcome.INVALID)
             self.api.send(chat, "Puedes enviarme texto o una nota de voz.")
             return None
         duration, file_id, size = (
@@ -260,12 +283,14 @@ class Bot:
                 and (type(size) is not int or not 1 <= size <= MAX_VOICE_BYTES)
             )
         ):
+            finish_as(Outcome.INVALID)
             self.api.send(chat, "Envíame una nota de voz de hasta treinta segundos.")
             return None
         try:
-            audio = self.api.voice(file_id)
-            if not audio.startswith(b"OggS"):
-                raise VoiceError("Unexpected voice format")
+            with phase(Phase.CAPTURE):
+                audio = self.api.voice(file_id)
+                if not audio.startswith(b"OggS"):
+                    raise VoiceError("Unexpected voice format")
             transcribe = (
                 self.transcribe_approval
                 if self.transcribe_approval is not None
@@ -273,14 +298,19 @@ class Bot:
                 and self.expects_confirmation()
                 else self.transcribe
             )
-            text = transcribe(audio)
+            with phase(Phase.TRANSCRIPTION) as recognition:
+                text = transcribe(audio)
+                if not text.strip():
+                    recognition.outcome = Outcome.NO_SPEECH
         except (VoiceError, TelegramError):
+            finish_as(Outcome.ERROR)
             self.api.send(
                 chat,
                 "No he podido transcribir esa nota. Puedes repetirla o escribir la petición.",
             )
             return None
         if not text.strip():
+            finish_as(Outcome.NO_SPEECH)
             self.api.send(chat, "No he detectado voz en la nota.")
             return None
         return text
@@ -331,14 +361,27 @@ def start() -> None:
             classifier=FastApiClassifier(token),
         )
     )
-    Bot(
+    client = service_client("mole-telegram", CLIENT_SPANS)
+    sink = (
+        LangfuseSink(import_module("langfuse"), client) if client is not None else None
+    )
+    recorder = (
+        Recorder(kind="telegram", model=model.name, langfuse=sink) if sink else None
+    )
+    bot = Bot(
         api,
         state,
         session.handle,
         recognizer(model, max_seconds=32),
         transcribe_approval=recognizer(model.with_name("base"), max_seconds=32),
         expects_confirmation=session.expects_confirmation,
-    ).run()
+        recorder=recorder,
+    )
+    try:
+        bot.run()
+    finally:
+        if sink is not None:
+            sink.flush()
 
 
 if __name__ == "__main__":
