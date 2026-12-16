@@ -21,6 +21,12 @@ allowlist that resolves to zero tools stops the request before inference.
 Validate the candidate with the installed OpenClaw version before applying it.
 The application calls it as `openclaw/calendar`.
 
+If OpenClaw times out or returns no usable decision, FastAPI attempts one
+direct Groq request using `openai/gpt-oss-120b`. Both decisions go through
+the same bounds, title and confirmation checks. This fallback only
+interprets the request; Google credentials and event writes remain in the
+calendar service.
+
 ## Authorize a Google account
 
 1. In a Google Cloud project, enable the Calendar API. In Google Auth

@@ -1,9 +1,11 @@
 """Add calendar routes to the existing private M.O.L.E. API."""
 
+import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app import (
+    GROQ_URL,
     OPENCLAW_URL,
     ProviderError,
     app,
@@ -20,7 +22,7 @@ from calendar_service import (
     GoogleCalendar,
 )
 from fastapi import Depends, HTTPException, Request
-from mole_api_observability import observe_provider, observe_request
+from mole_api_observability import observe_provider, observe_request, record_usage
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -62,15 +64,82 @@ def interpret(payload: dict) -> dict:
             OPENCLAW_URL,
             credential("openclaw-env").split("=", 1)[1],
             payload,
-            timeout=35,
+            timeout=8,
         )
     except (ProviderError, OSError, IndexError):
         raise CalendarFailure("OpenClaw is unavailable") from None
 
 
+BACKUP_MODEL = "openai/gpt-oss-120b"
+DECISION_FIELDS = {
+    "list": ("start", "end"),
+    "create": ("title", "start", "end"),
+    "cancel": ("title", "start", "end"),
+    "clarify": ("question",),
+}
+
+
+@observe_provider("groq_directo", model=BACKUP_MODEL)
+def interpret_backup(payload: dict) -> dict:
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "kind": {"type": "string", "enum": list(DECISION_FIELDS)},
+            **{
+                name: {"type": "string"}
+                for name in ("start", "end", "title", "question")
+            },
+        },
+        "required": ["kind", "start", "end", "title", "question"],
+    }
+    try:
+        result = provider_json(
+            GROQ_URL,
+            credential("groq-env").split("=", 1)[1],
+            {
+                "model": BACKUP_MODEL,
+                "reasoning_effort": "low",
+                "max_completion_tokens": 600,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": payload["instructions"]
+                        + " Rellena con una cadena vacía los campos ajenos a la operación.",
+                    },
+                    {"role": "user", "content": payload["input"]},
+                ],
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "calendar_decision",
+                        "strict": True,
+                        "schema": schema,
+                    },
+                },
+            },
+            timeout=10,
+        )
+        record_usage(result.get("usage"))
+        raw = json.loads(result["choices"][0]["message"]["content"])
+        kind = raw["kind"]
+        decision = {"kind": kind, **{key: raw[key] for key in DECISION_FIELDS[kind]}}
+    except (ProviderError, OSError, IndexError, KeyError, TypeError, ValueError):
+        raise CalendarFailure("Calendar backup is unavailable") from None
+    return {
+        "status": "completed",
+        "output": [
+            {"content": [{"type": "output_text", "text": json.dumps(decision)}]}
+        ],
+    }
+
+
 zone = ZoneInfo(ZONE_NAME)
 service = CalendarService(
-    GoogleCalendar(Path("/etc/mole-calendar/google.json"), zone), interpret, zone
+    GoogleCalendar(Path("/etc/mole-calendar/google.json"), zone),
+    interpret,
+    zone,
+    fallback=interpret_backup,
 )
 
 
