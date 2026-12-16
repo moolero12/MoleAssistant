@@ -61,17 +61,18 @@ TENS = {
 UNIT_SECONDS = {"hora": 3600, "minuto": 60, "segundo": 1}
 UNIT_NAMES = {"h": "hora", "min": "minuto", "s": "segundo"}
 START_TIMER = re.compile(
-    r"(?:pon|programa|crea|inicia|activa) (?:un |el )?temporizador"
+    r"(?:pon(?:me|er|es|gas)?|programa(?:r|me)?|crea(?:r|me)?|inicia(?:r)?|activa(?:r)?) "
+    r"(?:un |una |el |la )?(?:temporizador|cuenta atras)"
     r"(?: (?:de |para )?(.+))?"
 )
 DURATION_PART = re.compile(r"(.+?) (horas?|minutos?|segundos?|h|min|s)(?: y | |$)")
 QUERY_TIMER = re.compile(
-    r"(?:cuanto (?:tiempo )?(?:queda|falta)(?: (?:en el|en un|para el|del|de) "
+    r"(?:cuanto(?: le)? (?:tiempo )?(?:queda|falta)(?: (?:en el|en un|para el|del|de|al) "
     r"temporizador(?: (?:numero )?(.+))?)?|"
     r"(?:(?:dime|muestra|lista) (?:los )?)?temporizadores(?: activos)?)"
 )
 CANCEL_TIMER = re.compile(
-    r"(?:cancela(?:r)?|elimina|deten) (?:el |un )?temporizador(?: (?:numero )?(.+))?"
+    r"(?:cancela(?:r|me)?|elimina(?:r)?|deten|para|quita) (?:el |un )?temporizador(?: (?:numero )?(.+))?"
     r"|cancelalo"
 )
 

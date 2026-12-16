@@ -62,6 +62,11 @@ def parser() -> argparse.ArgumentParser:
         "--remote-research", action="store_true", help="Habilita la investigación web."
     )
     talk.add_argument(
+        "--remote-interpretation",
+        action="store_true",
+        help="Interpreta variantes de comandos en el VPS.",
+    )
+    talk.add_argument(
         "--cue", action="store_true", help="Reproduce listen_end después de grabar."
     )
     for subcommand in (doctor, model, file, talk):
@@ -177,10 +182,12 @@ def main(argv: list[str] | None = None) -> int:
                     or args.remote_speech
                     or args.remote_calendar
                     or args.remote_research
+                    or args.remote_interpretation
                 ):
                     from .commands.calendar import FastApiCalendar
                     from .commands.contracts import Reply
                     from .commands.engine import CommandEngine, CommandSession
+                    from .commands.interpretation import FastApiClassifier
                     from .commands.notes import FastApiNotes
                     from .commands.research import FastApiResearch
                     from .commands.speech import FastApiSpeech
@@ -219,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
                             else None,
                             research=FastApiResearch.from_environment()
                             if args.remote_research
+                            else None,
+                            classifier=FastApiClassifier.from_environment()
+                            if args.remote_interpretation
                             else None,
                         )
                     )

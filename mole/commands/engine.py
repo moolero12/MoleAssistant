@@ -27,6 +27,7 @@ from .contracts import (
     Research,
 )
 from .intents import CANCEL, CONFIRM, normalize, resolve
+from .interpretation import Classifier, interpret
 from .registry import Capability, desktop_capabilities
 from .research import research_intent
 
@@ -104,11 +105,13 @@ class CommandEngine:
         timers: Timers | None = None,
         calendar: Calendar | None = None,
         research: Research | None = None,
+        classifier: Classifier | None = None,
     ) -> None:
         self._registry = desktop_capabilities(
             desktop, notes, timers, calendar=calendar, research=research
         )
         self._allowed = frozenset(self._registry) if allowed is None else allowed
+        self._classifier = classifier
         graph = StateGraph(Turn, context_schema=TurnContext)
         graph.add_node("resolve_intent", _measured(self._resolve, Phase.INTENT))
         graph.add_node("validate", _measured(self._validate, Phase.VALIDATION))
@@ -139,6 +142,25 @@ class CommandEngine:
     def _resolve(self, state: Turn) -> Turn:
         intent = state.get("intent") or resolve(state.get("normalized", ""))
         return {"intent": intent} if intent is not None else {"reply": UNKNOWN}
+
+    def select_intent(self, text: str, normalized: str) -> Intent | None:
+        local = (
+            resolve(normalized)
+            or research_intent(text)
+            or calendar_intent(normalized, text)
+        )
+        unsupported_app = local == Intent("open_app", {"app": "unsupported"})
+        if self._classifier is not None and (local is None or unsupported_app):
+            return (
+                interpret(
+                    self._classifier,
+                    text,
+                    normalized,
+                    self._allowed.intersection(self._registry),
+                )
+                or local
+            )
+        return local
 
     def _validate(self, state: Turn) -> Turn:
         intent = state["intent"]
@@ -310,11 +332,7 @@ class CommandSession:
                 )
 
             # Local commands win before a calendar utterance can leave the computer.
-            intent = (
-                resolve(normalized)
-                or research_intent(text)
-                or calendar_intent(normalized, text)
-            )
+            intent = self._engine.select_intent(text, normalized)
             turn = self._engine._invoke(
                 {"intent": intent}
                 if intent is not None

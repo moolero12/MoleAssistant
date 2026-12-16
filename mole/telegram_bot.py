@@ -17,6 +17,7 @@ from .commands.calendar import FastApiCalendar
 from .commands.contracts import Reply
 from .commands.engine import CommandEngine, CommandSession
 from .commands.intents import normalize
+from .commands.interpretation import FastApiClassifier
 from .commands.notes import FastApiNotes
 from .commands.research import FastApiResearch
 from .local_audio import recognizer
@@ -33,6 +34,7 @@ HELP = (
 ALLOWED = frozenset(
     {
         "greet",
+        "help",
         "summarize_notes",
         "research_web",
         "list_calendar_events",
@@ -321,6 +323,7 @@ def start() -> None:
             notes=FastApiNotes(token),
             calendar=FastApiCalendar(token),
             research=FastApiResearch(token),
+            classifier=FastApiClassifier(token),
         )
     )
     Bot(
