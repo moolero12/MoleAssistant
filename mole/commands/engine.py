@@ -250,6 +250,14 @@ class CommandSession:
         self._pending: Pending | None = None
         self._lock = Lock()
 
+    def expects_confirmation(self) -> bool:
+        with self._lock:
+            return (
+                self._pending is not None
+                and self._pending.question is None
+                and monotonic() < self._pending.expires
+            )
+
     def handle(
         self,
         text: str,

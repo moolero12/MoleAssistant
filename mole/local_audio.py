@@ -274,7 +274,7 @@ def provision_model(name: str, models: Path) -> Path:
     return destination
 
 
-def decode_wav(audio: Path | bytes) -> Any:
+def decode_wav(audio: Path | bytes, *, max_seconds: int | None = None) -> Any:
     av = voice_module("av")
     numpy = voice_module("numpy")
     source = str(audio) if isinstance(audio, Path) else BytesIO(audio)
@@ -286,11 +286,14 @@ def decode_wav(audio: Path | bytes) -> Any:
             if not container.streams.audio:
                 raise VoiceError("El WAV no contiene una pista de audio.")
             # Flush buffered samples after decoding the final frame.
-            chunks = [
-                output.to_ndarray()
-                for frame in chain(container.decode(audio=0), (None,))
-                for output in resampler.resample(frame)
-            ]
+            chunks = []
+            total = 0
+            for frame in chain(container.decode(audio=0), (None,)):
+                for output in resampler.resample(frame):
+                    total += output.samples
+                    if max_seconds is not None and total > max_seconds * WHISPER_RATE:
+                        raise VoiceError("La nota de voz supera la duración permitida.")
+                    chunks.append(output.to_ndarray())
     except av.FFmpegError as error:
         raise VoiceError(f"No se ha podido leer el WAV. {error}") from error
     if not chunks:
@@ -298,7 +301,9 @@ def decode_wav(audio: Path | bytes) -> Any:
     return numpy.concatenate(chunks, axis=None, dtype=numpy.float32) / 32768.0
 
 
-def recognizer(path: Path) -> Callable[[Path | bytes], str]:
+def recognizer(
+    path: Path, *, max_seconds: int | None = None
+) -> Callable[[Path | bytes], str]:
     if not model_ready(path):
         raise VoiceError(
             f"Falta el modelo en {path}. Ejecuta `python -m mole model fetch`."
@@ -314,7 +319,11 @@ def recognizer(path: Path) -> Callable[[Path | bytes], str]:
     def transcribe(audio: Path | bytes) -> str:
         try:
             # Faster Whisper 1.2.1's file decoder uses an option removed in PyAV 19.
-            samples = decode_wav(audio)
+            samples = (
+                decode_wav(audio)
+                if max_seconds is None
+                else decode_wav(audio, max_seconds=max_seconds)
+            )
             if not samples.size:
                 return ""
             # Silero removes non-speech before decoding in Spanish.
