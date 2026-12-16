@@ -333,10 +333,16 @@ class GoogleCalendar:
 
 class CalendarService:
     def __init__(
-        self, google: GoogleCalendar, interpret: Callable[[dict], dict], zone: tzinfo
+        self,
+        google: GoogleCalendar,
+        interpret: Callable[[dict], dict],
+        zone: tzinfo,
+        *,
+        fallback: Callable[[dict], dict] | None = None,
     ) -> None:
         self._google = google
         self._interpret = interpret
+        self._fallback = fallback
         self._zone = zone
         self._drafts: dict[str, tuple[float, NewEvent | CancelTarget]] = {}
         self._lock = Lock()
@@ -431,23 +437,29 @@ class CalendarService:
         now: datetime,
         answers: list[dict[str, str]] | None = None,
     ) -> Listing | NewEvent | CancelEvent | Clarification:
-        return self._decision(
-            self._interpret(
+        request = {
+            "model": "openclaw/calendar",
+            "instructions": OPENCLAW_INSTRUCTIONS,
+            "input": json.dumps(
                 {
-                    "model": "openclaw/calendar",
-                    "instructions": OPENCLAW_INSTRUCTIONS,
-                    "input": json.dumps(
-                        {
-                            "texto": text,
-                            "ahora": now.isoformat(),
-                            "operacion_permitida": operation,
-                            "aclaraciones": answers or [],
-                        },
-                        ensure_ascii=False,
-                    ),
-                }
-            )
-        )
+                    "texto": text,
+                    "ahora": now.isoformat(),
+                    "operacion_permitida": operation,
+                    "aclaraciones": answers or [],
+                },
+                ensure_ascii=False,
+            ),
+        }
+        try:
+            decision = self._decision(self._interpret(request))
+            if decision.kind not in {operation, "clarify"}:
+                raise CalendarFailure("Invalid OpenClaw operation")
+            return decision
+        except CalendarFailure:
+            if self._fallback is None:
+                raise
+        # A second interpreter proposes typed details. It never uses Google credentials or writes events.
+        return self._decision(self._fallback(request))
 
     def _save_draft(self, event: NewEvent | CancelTarget) -> str:
         identifier = uuid4().hex

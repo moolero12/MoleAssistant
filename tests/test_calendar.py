@@ -69,6 +69,51 @@ def test_openclaw_cannot_turn_a_calendar_read_into_a_write():
     google.list.assert_not_called()
 
 
+@pytest.mark.parametrize("provider_error", [True, False])
+def test_calendar_read_uses_backup_when_openclaw_fails_or_returns_the_wrong_action(
+    provider_error: bool,
+) -> None:
+    event = event_decision()
+    google = Mock()
+    google.list.return_value = "Agenda de prueba."
+    primary = (
+        Mock(side_effect=CalendarFailure("OpenClaw is unavailable"))
+        if provider_error
+        else Mock(return_value=model_output(event))
+    )
+    list_decision = {key: event[key] for key in ("start", "end")} | {"kind": "list"}
+    backup = Mock(return_value=model_output(list_decision))
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("¿Qué tengo mañana?", False) == {
+        "text": "Agenda de prueba.",
+        "draft": None,
+    }
+    backup.assert_called_once_with(primary.call_args.args[0])
+    google.list.assert_called_once()
+    google.insert.assert_not_called()
+    google.delete.assert_not_called()
+
+
+def test_backup_can_only_prepare_an_event_pending_confirmation() -> None:
+    google = Mock()
+    primary = Mock(return_value={"status": "incomplete"})
+    backup = Mock(return_value=model_output(event_decision()))
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("Agenda Ensayo mañana", True)["draft"]
+    google.insert.assert_not_called()
+
+
+def test_calendar_skips_backup_when_openclaw_answers():
+    google = Mock()
+    primary = Mock(
+        return_value=model_output({"kind": "clarify", "question": "¿Qué título?"})
+    )
+    backup = Mock()
+    service = CalendarService(google, primary, UTC, fallback=backup)
+    assert service.prepare("Agenda un evento mañana", True)["clarify"] is True
+    backup.assert_not_called()
+
+
 def test_session_keeps_local_commands_and_requires_confirmation_for_calendar():
     presenter = Mock()
     identifier = "a" * 32
