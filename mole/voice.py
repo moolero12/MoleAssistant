@@ -23,6 +23,7 @@ class SpokenReply:
     close: bool = False
     stream: StreamPlayback | None = None
     confirmation: bool = False
+    approval_required: bool = False
     traceparent: str | None = None
 
 

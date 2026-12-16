@@ -38,6 +38,7 @@ def show_ptt(
     respond: VoiceResponder | None = None,
     respond_confirmation: VoiceResponder | None = None,
     record_answer: Callable[[Event, Event], bytes] | None = None,
+    transcribe_approval: Callable[[bytes], str] | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
     timers: Timers | None = None,
@@ -67,7 +68,9 @@ def show_ptt(
     confirming_capture = False
     timer_audio: deque[tuple[Message, StreamPlayback]] = deque()
 
-    def run(automatic: WakeMode | None, confirmation: bool) -> None:
+    def run(
+        automatic: WakeMode | None, confirmation: bool, approval_required: bool
+    ) -> None:
         try:
             with (
                 recorder.turn(wake=automatic is not None)
@@ -97,7 +100,12 @@ def show_ptt(
                         # The mic is closed while transcription or a VPS request runs.
                         processing.set()
 
-                text = voice_turn(capture_command, transcribe, release, cancel, cue)
+                recognition = (
+                    transcribe_approval
+                    if approval_required and transcribe_approval is not None
+                    else transcribe
+                )
+                text = voice_turn(capture_command, recognition, release, cancel, cue)
                 # Commands only run for a completed capture and after the mic is closed.
                 if cancel.is_set():
                     finish_as(Outcome.CANCELLED)
@@ -177,6 +185,7 @@ def show_ptt(
                             stream,
                             close_after=outcome.close,
                             confirmation=outcome.confirmation,
+                            approval_required=outcome.approval_required,
                             narration_of=outcome.traceparent,
                         )
                     )
@@ -185,13 +194,20 @@ def show_ptt(
                 if outcome.close:
                     close()
                     return
-                if outcome.confirmation and begin_confirmation():
+                if outcome.confirmation and begin_confirmation(
+                    outcome.approval_required
+                ):
                     return
             else:
                 view.reply(outcome or "No he detectado voz.", audio=False)
             wait_for_wake()
 
-    def begin(automatic: WakeMode | None = None, *, confirmation: bool = False) -> None:
+    def begin(
+        automatic: WakeMode | None = None,
+        *,
+        confirmation: bool = False,
+        approval_required: bool = False,
+    ) -> None:
         nonlocal busy, release, automatic_capture, confirming_capture, current
         busy = True
         current = None
@@ -207,16 +223,20 @@ def show_ptt(
             else "Abriendo el micrófono…",
             "working",
         )
-        Thread(target=run, args=(automatic, confirmation), name="mole-voice").start()
+        Thread(
+            target=run,
+            args=(automatic, confirmation, approval_required),
+            name="mole-voice",
+        ).start()
         if not automatic_capture:
             root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
         root.after(30, poll)
 
-    def begin_confirmation() -> bool:
+    def begin_confirmation(approval_required: bool) -> bool:
         if wake is None or not armed or respond_confirmation is None:
             return False
         # A confirmation gets one bounded input turn, after the output worker exits.
-        begin(wake, confirmation=True)
+        begin(wake, confirmation=True, approval_required=approval_required)
         return True
 
     def wait_for_wake() -> None:
@@ -330,6 +350,7 @@ def show_ptt(
         *,
         close_after: bool = False,
         confirmation: bool = False,
+        approval_required: bool = False,
         narration_of: str | None = None,
     ) -> None:
         nonlocal playback_stop
@@ -387,7 +408,7 @@ def show_ptt(
                     "Reintentar audio",
                     lambda: request_playback(message, play),
                 )
-            if confirmation and begin_confirmation():
+            if confirmation and begin_confirmation(approval_required):
                 return
             wait_for_wake()
 

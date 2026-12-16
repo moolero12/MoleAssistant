@@ -197,6 +197,7 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
         respond,
         respond_confirmation,
         record_answer,
+        transcribe_approval,
         recorder,
         wake,
         timers,
@@ -260,10 +261,29 @@ def test_talk_can_prepare_missing_models_and_keep_manual_capture(
         )
         == 0
     )
-    prepare_voice.assert_called_once_with("base", tmp_path)
+    prepare_voice.assert_called_once_with("small", tmp_path)
     prepare_wake.assert_called_once_with(tmp_path)
     assert callable(show.call_args.args[0])
     assert (show.call_args.kwargs["wake"] is None) is wake_download_fails
+
+
+def test_normal_talk_uses_an_installed_base_when_small_cannot_be_prepared(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from mole import local_audio
+
+    ptt = pytest.importorskip("mole.ptt")
+    monkeypatch.setattr(local_audio, "input_format", lambda _: (16000, 1))
+    monkeypatch.setattr(local_audio, "model_ready", lambda path: path.name == "base")
+    monkeypatch.setattr(
+        local_audio, "provision_model", Mock(side_effect=VoiceError("sin conexión"))
+    )
+    recognizer = Mock()
+    monkeypatch.setattr(local_audio, "recognizer", recognizer)
+    monkeypatch.setattr(ptt, "show_ptt", Mock())
+    assert main(["--models-dir", str(tmp_path), "talk", "--prepare-models"]) == 0
+    recognizer.assert_called_once_with(tmp_path / "base")
 
 
 def test_window_arms_at_start_and_keeps_wake_available_without_focus(
@@ -370,8 +390,11 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
 
 
 @pytest.mark.parametrize("pause_during_playback", [False, True])
+@pytest.mark.parametrize("approval_required", [False, True])
 def test_confirmation_reopens_capture_only_after_narration(
-    monkeypatch: pytest.MonkeyPatch, pause_during_playback: bool
+    monkeypatch: pytest.MonkeyPatch,
+    pause_during_playback: bool,
+    approval_required: bool,
 ) -> None:
     ptt = pytest.importorskip("mole.ptt")
     root = Mock()
@@ -402,10 +425,16 @@ def test_confirmation_reopens_capture_only_after_narration(
         assert not workers
 
     respond = Mock(
-        return_value=SpokenReply("¿Lo borro?", stream=narrate, confirmation=True)
+        return_value=SpokenReply(
+            "¿Lo borro?",
+            stream=narrate,
+            confirmation=True,
+            approval_required=approval_required,
+        )
     )
     confirm = Mock(return_value=SpokenReply("Cancelado."))
     transcripts = iter(("Cancela mi evento", "cancela"))
+    approval = Mock(return_value="cancela")
 
     def exercise() -> None:
         idle.pop(0)()
@@ -420,11 +449,13 @@ def test_confirmation_reopens_capture_only_after_narration(
         if pause_during_playback:
             assert not workers
             confirm.assert_not_called()
+            approval.assert_not_called()
         else:
             run_worker("mole-voice")
             assert events == ["capture", "narration", "capture"]
             confirm.assert_called_once()
             assert confirm.call_args.args[0] == "cancela"
+            assert approval.call_count == int(approval_required)
             assert workers[0][0] == "mole-wake"
 
     monkeypatch.setattr(ptt.tk, "Tk", lambda: root)
@@ -438,5 +469,6 @@ def test_confirmation_reopens_capture_only_after_narration(
         lambda _: next(transcripts),
         respond=respond,
         respond_confirmation=confirm,
+        transcribe_approval=approval,
         wake=ptt.WakeMode(lambda _stop, _opened: True, capture),
     )
