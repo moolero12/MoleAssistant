@@ -14,12 +14,20 @@ QUERY = re.compile(
     r"(?:tengo|hay) (?:alguna|algun|algo)|mis|mi) "
 )
 EVENT = re.compile(r"\b(?:calendario|agenda|eventos?|reunion(?:es)?|citas?)\b")
+CANCEL_EVENT = re.compile(
+    r"(?:(?:me )?(?:puedes|podrias) )?"
+    r"(?:cancela(?:r)?|borra(?:r)?|elimina(?:r)?|quita(?:r)?|anula(?:r)?) "
+)
 DATE = re.compile(
     r"\b(?:hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|semana|mes)\b"
 )
 
 
 def calendar_intent(normalized: str, original: str) -> Intent | None:
+    if CANCEL_EVENT.match(normalized) and (
+        EVENT.search(normalized) or DATE.search(normalized)
+    ):
+        return Intent("prepare_calendar_cancellation", {"text": original.strip()})
     if normalized.startswith("agenda ") or (
         CREATE.match(normalized)
         and (EVENT.search(normalized) or DATE.search(normalized))

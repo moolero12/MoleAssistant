@@ -36,6 +36,7 @@ def show_ptt(
     cue: Callable[[], None] | None = None,
     *,
     respond: VoiceResponder | None = None,
+    respond_confirmation: VoiceResponder | None = None,
     recorder: Recorder | None = None,
     wake: WakeMode | None = None,
     timers: Timers | None = None,
@@ -62,9 +63,10 @@ def show_ptt(
     wake_opened = Event()
     wake_results: SimpleQueue[bool | Exception] = SimpleQueue()
     automatic_capture = False
+    confirming_capture = False
     timer_audio: deque[tuple[Message, StreamPlayback]] = deque()
 
-    def run(automatic: WakeMode | None) -> None:
+    def run(automatic: WakeMode | None, confirmation: bool) -> None:
         try:
             with (
                 recorder.turn(wake=automatic is not None)
@@ -76,6 +78,7 @@ def show_ptt(
                     automatic is not None
                     and automatic.cue is not None
                     and not cancel.is_set()
+                    and not confirmation
                 ):
                     with phase(Phase.CUE) as prompt:
                         try:
@@ -99,9 +102,10 @@ def show_ptt(
                 else:
                     if text:
                         requests.put(text)
+                    responder = respond_confirmation if confirmation else respond
                     outcome = (
-                        respond(text, previews.put)
-                        if text is not None and respond is not None
+                        responder(text, previews.put)
+                        if text is not None and responder is not None
                         else text
                     )
             results.put(outcome)
@@ -133,7 +137,10 @@ def show_ptt(
                         "Micrófono cerrado · Procesando petición…", "working"
                     )
                 elif opened.is_set() and not release.is_set():
-                    view.set_status("Escuchando…", "listening")
+                    status = (
+                        "Di «sí» o «cancela»" if confirming_capture else "Escuchando…"
+                    )
+                    view.set_status(status, "listening")
             root.after(30, poll)
             return
         busy = False
@@ -159,34 +166,50 @@ def show_ptt(
                     busy = True
                     root.after_idle(
                         lambda: begin_playback(
-                            message, stream, close_after=outcome.close
+                            message,
+                            stream,
+                            close_after=outcome.close,
+                            confirmation=outcome.confirmation,
                         )
                     )
                     return
                 view.audio_state(message, "Audio no disponible")
                 if outcome.close:
                     close()
+                    return
+                if outcome.confirmation and begin_confirmation():
+                    return
             else:
                 view.reply(outcome or "No he detectado voz.", audio=False)
             wait_for_wake()
 
-    def begin(automatic: WakeMode | None = None) -> None:
-        nonlocal busy, release, automatic_capture, current
+    def begin(automatic: WakeMode | None = None, *, confirmation: bool = False) -> None:
+        nonlocal busy, release, automatic_capture, confirming_capture, current
         busy = True
         current = None
         automatic_capture = automatic is not None
+        confirming_capture = confirmation
         release = Event()
         cancel.clear()
         opened.clear()
         processing.clear()
         view.set_status(
-            "Activación detectada…" if automatic_capture else "Abriendo el micrófono…",
+            "Activación detectada…"
+            if automatic_capture and not confirmation
+            else "Abriendo el micrófono…",
             "working",
         )
-        Thread(target=run, args=(automatic,), name="mole-voice").start()
+        Thread(target=run, args=(automatic, confirmation), name="mole-voice").start()
         if not automatic_capture:
             root.after(MAX_RECORDING_SECONDS * 1000, capture_limit, release)
         root.after(30, poll)
+
+    def begin_confirmation() -> bool:
+        if wake is None or not armed or respond_confirmation is None:
+            return False
+        # A confirmation gets one bounded input turn, after the output worker exits.
+        begin(wake, confirmation=True)
+        return True
 
     def wait_for_wake() -> None:
         nonlocal waking
@@ -298,6 +321,7 @@ def show_ptt(
         play: StreamPlayback,
         *,
         close_after: bool = False,
+        confirmation: bool = False,
     ) -> None:
         nonlocal playback_stop
         stop = Event()
@@ -351,6 +375,8 @@ def show_ptt(
                     "Reintentar audio",
                     lambda: request_playback(message, play),
                 )
+            if confirmation and begin_confirmation():
+                return
             wait_for_wake()
 
         Thread(target=run_playback, args=(), name="mole-playback").start()

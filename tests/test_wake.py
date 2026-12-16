@@ -189,8 +189,20 @@ def test_talk_routes_manual_and_wake_capture_to_the_same_notes_capability(
     listener = Mock(return_value=True)
     monkeypatch.setattr(wake, "wake_listener", lambda *_: listener)
 
-    def show(record, transcribe, cue, *, respond, recorder, wake, timers, timer_notice):
+    def show(
+        record,
+        transcribe,
+        cue,
+        *,
+        respond,
+        respond_confirmation,
+        recorder,
+        wake,
+        timers,
+        timer_notice,
+    ):
         assert wake.listen(Event(), Event())
+        assert callable(respond_confirmation)
 
         def capture_turn(source: Callable[[Event, Event], bytes]) -> str | None:
             return voice_turn(
@@ -352,4 +364,77 @@ def test_window_arms_at_start_and_keeps_wake_available_without_focus(
         lambda _: "Hola, Mole",
         respond=play_reply,
         wake=ptt.WakeMode(listen, capture),
+    )
+
+
+@pytest.mark.parametrize("pause_during_playback", [False, True])
+def test_confirmation_reopens_capture_only_after_narration(
+    monkeypatch: pytest.MonkeyPatch, pause_during_playback: bool
+) -> None:
+    ptt = pytest.importorskip("mole.ptt")
+    root = Mock()
+    view = Mock()
+    timers: list[Callable[[], None]] = []
+    idle: list[Callable[[], None]] = []
+    workers: list[tuple[str, Callable[[], None]]] = []
+    events: list[str] = []
+
+    def submit_thread(
+        *, target: Callable[..., None], args: tuple[object, ...], name: str
+    ) -> Mock:
+        return Mock(start=lambda: workers.append((name, lambda: target(*args))))
+
+    def run_worker(name: str) -> None:
+        queued, run = workers.pop(0)
+        assert queued == name
+        run()
+        timers.pop(0)()
+
+    def capture(_: Event, __: Event) -> bytes:
+        events.append("capture")
+        return b"wav"
+
+    def narrate(_: Event, ready: Callable[[], None]) -> None:
+        ready()
+        events.append("narration")
+        assert not workers
+
+    respond = Mock(
+        return_value=SpokenReply("¿Lo borro?", stream=narrate, confirmation=True)
+    )
+    confirm = Mock(return_value=SpokenReply("Cancelado."))
+    transcripts = iter(("Cancela mi evento", "cancela"))
+
+    def exercise() -> None:
+        idle.pop(0)()
+        run_worker("mole-wake")
+        run_worker("mole-voice")
+        idle.pop(0)()
+        assert events == ["capture"]
+        if pause_during_playback:
+            view.wake_button.configure.call_args.kwargs["command"]()
+        run_worker("mole-playback")
+        assert events == ["capture", "narration"]
+        if pause_during_playback:
+            assert not workers
+            confirm.assert_not_called()
+        else:
+            run_worker("mole-voice")
+            assert events == ["capture", "narration", "capture"]
+            confirm.assert_called_once()
+            assert confirm.call_args.args[0] == "cancela"
+            assert workers[0][0] == "mole-wake"
+
+    monkeypatch.setattr(ptt.tk, "Tk", lambda: root)
+    monkeypatch.setattr(ptt, "ChatWindow", Mock(return_value=view))
+    monkeypatch.setattr(ptt, "Thread", submit_thread)
+    root.after_idle.side_effect = idle.append
+    root.after.side_effect = lambda _delay, fn, *args: timers.append(lambda: fn(*args))
+    root.mainloop.side_effect = exercise
+    ptt.show_ptt(
+        capture,
+        lambda _: next(transcripts),
+        respond=respond,
+        respond_confirmation=confirm,
+        wake=ptt.WakeMode(lambda _stop, _opened: True, capture),
     )

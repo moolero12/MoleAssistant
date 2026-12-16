@@ -33,6 +33,7 @@ def voice_responder(
     *,
     defer_playback: bool = False,
     stream: StreamingSpeech | None = None,
+    confirmation_only: bool = False,
 ) -> VoiceResponder:
     def respond(
         transcript: str, report: Callable[[str], None] | None = None
@@ -47,11 +48,12 @@ def voice_responder(
         reply = (
             session.handle(
                 transcript,
+                confirmation_only=confirmation_only,
                 on_wait=announce_wait
                 if speech is not None or stream is not None
                 else None,
             )
-            if transcript.strip()
+            if transcript.strip() or confirmation_only
             else Reply("No he detectado voz.", "recognition.no_speech")
         )
         return present_reply(
@@ -116,7 +118,12 @@ def present_reply(
                         raise
                     play_wav(path, output_device, stop=stop, ready=ready)
 
-            return SpokenReply(text, reply.close, stream=play_reply)
+            return SpokenReply(
+                text,
+                reply.close,
+                stream=play_reply,
+                confirmation=reply.status == "confirm",
+            )
         if path is not None:
             local_path = path
             return SpokenReply(
@@ -125,6 +132,7 @@ def present_reply(
                 stream=lambda stop, ready: play_wav(
                     local_path, output_device, stop=stop, ready=ready
                 ),
+                confirmation=reply.status == "confirm",
             )
         if speech is not None and narration.strip():
             if not announced:
@@ -137,10 +145,11 @@ def present_reply(
                     stream=lambda stop, ready: play_wav_bytes(
                         data, output_device, stop=stop, ready=ready
                     ),
+                    confirmation=reply.status == "confirm",
                 )
             except VoiceError:
                 pass
-        return SpokenReply(text, reply.close)
+        return SpokenReply(text, reply.close, confirmation=reply.status == "confirm")
 
     if reply.clip is not None and _play_clip(audio_root, reply.clip, output_device):
         return SpokenReply(text, reply.close)

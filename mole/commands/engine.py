@@ -234,7 +234,13 @@ class CommandSession:
         self._pending: Pending | None = None
         self._lock = Lock()
 
-    def handle(self, text: str, *, on_wait: Callable[[], None] | None = None) -> Reply:
+    def handle(
+        self,
+        text: str,
+        *,
+        on_wait: Callable[[], None] | None = None,
+        confirmation_only: bool = False,
+    ) -> Reply:
         normalized = normalize(text)
         context = TurnContext(on_wait)
         with self._lock:
@@ -251,6 +257,15 @@ class CommandSession:
                 return self._engine._invoke(
                     {"intent": pending.intent, "approved": True}, context
                 )["reply"]
+
+            if confirmation_only:
+                # Speech picked up in this short window cannot become a new command.
+                finish_as(Outcome.CANCELLED)
+                return Reply(
+                    "No he oído un «sí» o un «cancela». He descartado la solicitud.",
+                    None,
+                    "cancelled",
+                )
 
             # Local commands win before a calendar utterance can leave the computer.
             intent = resolve(normalized) or calendar_intent(normalized, text)
