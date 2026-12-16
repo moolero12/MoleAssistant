@@ -6,7 +6,14 @@ from datetime import date
 from ..chat_markdown import markdown_runs
 
 DATE = re.compile(r"(?<![\w/])(\d{1,2})/(\d{1,2})/(\d{4})(?![\w/])")
-TIME = re.compile(r"(?<![\w:])(?:(a las?) )?([01]?\d|2[0-3]):([0-5]\d)(?![\w:])")
+TIME = re.compile(
+    r"(?<![\w:])(?:((?:a )?las?)[ \t]+)?"
+    r"([01]?[0-9]|2[0-3])[ \t]*:[ \t]*([0-5][0-9])"
+    r"(?!\w|[ \t]*:[ \t]*[0-9])"
+    r"(?:[ \t]+(de la (?:madrugada|mañana|tarde|noche)|del mediodía))?"
+    r"([ \t]*:[ \t]*)?",
+    re.IGNORECASE,
+)
 MONTHS = (
     "enero",
     "febrero",
@@ -79,17 +86,31 @@ def _date(match: re.Match[str]) -> str:
 
 
 def _time(match: re.Match[str]) -> str:
-    prefix, raw_hour, raw_minute = match.groups()
+    prefix, raw_hour, raw_minute, period, label_separator = match.groups()
     hour, minute = int(raw_hour), int(raw_minute)
+    spoken_hour = hour % 12 or 12
     if prefix:
-        prefix = "a la " if hour == 1 else "a las "
-    hour_text = {0: "doce", 1: "una", 21: "veintiuna"}.get(hour) or _small_number(hour)
+        article = "la" if spoken_hour == 1 else "las"
+        normalized = (
+            f"a {article} " if prefix.lower().startswith("a ") else f"{article} "
+        )
+        prefix = normalized.capitalize() if prefix[0].isupper() else normalized
+    hour_text = "una" if spoken_hour == 1 else _small_number(spoken_hour)
     if minute:
         minute_text = {15: "cuarto", 30: "media"}.get(minute) or _small_number(minute)
         hour_text += f" y {minute_text}"
-    if hour == 0:
-        hour_text += " de la noche"
-    return (prefix or "") + hour_text
+    # Keep clock times exact but use a twelve-hour expression in the narration.
+    if period is None:
+        if hour == 0 or hour >= 21:
+            period = "de la noche"
+        elif hour == 12 and minute == 0:
+            period = "del mediodía"
+        elif hour >= 12:
+            period = "de la tarde"
+    if period:
+        hour_text += f" {period}"
+    # A colon after the minutes separates the time from its label in a list.
+    return (prefix or "") + hour_text + (". " if label_separator else "")
 
 
 def speech_text(text: str) -> str:

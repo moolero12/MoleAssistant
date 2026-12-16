@@ -82,6 +82,24 @@ def test_speech_text_keeps_link_labels_and_expands_source_names() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("Apertura a las 09:00.", "Apertura a las nueve."),
+        ("Cierre a las 23:59.", "Cierre a las once y cincuenta y nueve de la noche."),
+        ("- **23:59:** Cierre", "once y cincuenta y nueve de la noche. Cierre."),
+        ("- **09:00:** Apertura", "nueve. Apertura."),
+        ("Reunión a las 13 : 15.", "Reunión a la una y cuarto de la tarde."),
+        ("Cita a las 21:30 de la noche.", "Cita a las nueve y media de la noche."),
+        ("A las 12:00.", "A las doce del mediodía."),
+        ("A las 13:15.", "A la una y cuarto de la tarde."),
+        ("Cambio de día a las 00:00.", "Cambio de día a las doce de la noche."),
+    ],
+)
+def test_speech_text_reads_clock_times_and_list_labels(text: str, spoken: str) -> None:
+    assert speech_text(text) == spoken
+
+
 def test_local_clip_has_priority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

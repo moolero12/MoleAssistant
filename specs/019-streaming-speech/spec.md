@@ -22,6 +22,8 @@ result are independent of speech availability.
 - **FR-006** Both speech requests use a separate narration string. Convert
   headings, list items, dates and times to Spanish phrasing with clear pauses.
   Keep the displayed response and the order and meaning of the spoken content.
+  Read a clock time such as `23:59` as “once y cincuenta y nueve de la noche”.
+  When a colon follows the time in a list, use a pause before the event title.
 
 ## Acceptance
 
