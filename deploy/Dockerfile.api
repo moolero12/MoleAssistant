@@ -1,0 +1,17 @@
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/mole-api \
+    && chown 10001:10001 /var/lib/mole-api
+
+WORKDIR /app
+COPY deploy/requirements-api.lock .
+RUN pip install --no-cache-dir --no-deps -r requirements-api.lock && pip check
+COPY deploy/app.py deploy/calendar_entry.py deploy/calendar_service.py deploy/conversation_text.py deploy/intent_entry.py deploy/research_entry.py deploy/research_service.py deploy/usage_budget.py ./
+COPY mole/vps_observability.py ./mole_api_observability.py
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
+CMD ["python", "-m", "uvicorn", "intent_entry:app", "--host", "0.0.0.0", "--port", "18890", "--limit-concurrency", "8", "--no-proxy-headers"]

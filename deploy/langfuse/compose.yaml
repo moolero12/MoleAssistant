@@ -1,0 +1,118 @@
+name: mole-langfuse
+
+# Only the web UI is reachable from the host or the private SSH reverse forward.
+x-environment: &langfuse-env
+  NEXTAUTH_URL: "http://127.0.0.1:${LANGFUSE_PORT:-13000}"
+  DATABASE_URL: "postgresql://langfuse:${POSTGRES_PASSWORD:?Run the bootstrap}@postgres:5432/langfuse"
+  SALT: ${SALT:?Run the bootstrap}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Run the bootstrap}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Run the bootstrap}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_AUTH: ${REDIS_AUTH:?Run the bootstrap}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Run the bootstrap}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_INGESTION_QUEUE_DELAY_MS: "1000"
+  LANGFUSE_CLICKHOUSE_WRITE_INTERVAL_MS: "1000"
+
+x-dependencies: &dependencies
+  postgres: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  minio: {condition: service_healthy}
+  clickhouse: {condition: service_healthy}
+
+services:
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse@sha256:ed03010e8828b168dea6d14bad61550053f6ed7f60cf5e8e6bed87346bb20e9e
+    depends_on: *dependencies
+    ports: ["127.0.0.1:${LANGFUSE_PORT:-13000}:3000"]
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Run the bootstrap}
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: mole-local
+      LANGFUSE_INIT_ORG_NAME: "M.O.L.E. local"
+      LANGFUSE_INIT_PROJECT_ID: mole-local
+      LANGFUSE_INIT_PROJECT_NAME: "M.O.L.E. local"
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?Run the bootstrap}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?Run the bootstrap}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?Run the bootstrap}
+      LANGFUSE_INIT_USER_NAME: M.O.L.E.
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?Run the bootstrap}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://'+process.env.HOSTNAME+':3000/api/public/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 22
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker@sha256:4082c3b1e6af8b90c26cadf6315bab8d175fec28eb02b2240f86627a1eab968c
+    depends_on: *dependencies
+    environment: *langfuse-env
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://'+process.env.HOSTNAME+':3030/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 22
+  postgres:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_DB: langfuse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run the bootstrap}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "langfuse"]
+      interval: 4s
+      timeout: 3s
+      retries: 12
+  redis:
+    image: redis@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    environment:
+      REDISCLI_AUTH: ${REDIS_AUTH:?Run the bootstrap}
+    command: ["redis-server", "--requirepass", "${REDIS_AUTH:?Run the bootstrap}", "--maxmemory-policy", "noeviction"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 4s
+      timeout: 3s
+      retries: 12
+  clickhouse:
+    image: clickhouse/clickhouse-server@sha256:de3e47c64078aa196dae2349e048fc98ba81947f651f5c20e06e46baea8ae40a
+    user: "101:101"
+    environment:
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Run the bootstrap}
+    volumes: [clickhouse:/var/lib/clickhouse]
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 16
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:8cde9032435b9e5c99e2b19a72307e42ee733c8f7e00c918752a146564acae0e
+    entrypoint: [sh, -c]
+    command: ['mkdir -p /data/langfuse && exec minio server --address ":9000" /data']
+    environment:
+      MINIO_ROOT_USER: langfuse
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run the bootstrap}
+    volumes: [minio:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 4s
+      timeout: 3s
+      retries: 14
+
+volumes:
+  clickhouse:
+  minio:
+  postgres:
+  redis:

@@ -1,0 +1,6 @@
+**
+!deploy/
+!deploy/*.py
+!deploy/requirements-api.lock
+!mole/
+!mole/vps_observability.py
