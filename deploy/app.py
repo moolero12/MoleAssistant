@@ -2,6 +2,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -17,14 +18,17 @@ from mole_api_observability import observe_provider, observe_request, record_usa
 from pydantic import BaseModel, ConfigDict
 from usage_budget import BudgetExhausted, Provider, UsageBudget, total_tokens
 
-SOURCE_NAMES = ("decisiones.md", "pendientes.md")
+NOTE_SOURCES = {
+    "decisiones.md": "Funciones de Mole",
+    "pendientes.md": "Demostración de Neoland",
+}
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-20b"
 
 PROMPT = (
     (
-        "Revisa las notas del proyecto. Explica qué hemos decidido, qué queda pendiente "
-        "y qué deberíamos hacer primero."
+        "Resume en tres puntos las funciones confirmadas de las notas y cómo se usan. "
+        "Limítate a los hechos documentados. Usa «Mole» como nombre del asistente."
     )
     + " "
     + VOICE_STYLE
@@ -161,8 +165,11 @@ def _request_json(url: str, token: str, payload: dict, timeout: int) -> dict:
 def validated_summary(text: object, *, require_citations: bool = True) -> str:
     if not isinstance(text, str) or not text.strip():
         raise ProviderError("resumen vacío")
-    if require_citations and any(name not in text.casefold() for name in SOURCE_NAMES):
+    if require_citations and any(name not in text.casefold() for name in NOTE_SOURCES):
         raise ProviderError("faltan citas de las notas")
+    # Keep private filenames in the provider contract and show readable source names.
+    for filename, label in NOTE_SOURCES.items():
+        text = re.sub(re.escape(filename), label, text, flags=re.IGNORECASE)
     return conversation_text(text)
 
 
@@ -203,7 +210,7 @@ def summarize_with_openclaw() -> str:
 def summarize_with_groq() -> str:
     token = provider_credential("groq-env").partition("=")[2]
     documents = "\n\n".join(
-        f"### {name}\n{provider_credential(name)}" for name in SOURCE_NAMES
+        f"### {name}\n{provider_credential(name)}" for name in NOTE_SOURCES
     )
     result = provider_json(
         GROQ_URL,
@@ -294,7 +301,7 @@ def execute_task(request: TaskRequest) -> TaskResponse:
             (monotonic() - start) * 1000,
         )
         return TaskResponse(
-            id=request_id, ruta=route, resumen=summary, fuentes=list(SOURCE_NAMES)
+            id=request_id, ruta=route, resumen=summary, fuentes=list(NOTE_SOURCES.values())
         )
     finally:
         task_slot.release()
