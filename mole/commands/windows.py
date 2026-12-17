@@ -76,6 +76,9 @@ def _browser_paths() -> Iterator[Path]:
 
 
 def _steam_paths() -> Iterator[Path]:
+    if sys.platform != "win32":
+        return
+
     import winreg
 
     try:
