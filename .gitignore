@@ -1,8 +1,16 @@
 /.python/
 /.venv/
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
+# Keep downloaded OAuth credentials and local presentation drafts outside Git.
+client_secret_*.json
+authorized_user.json
+google-calendar-client.json
+google-calendar-authorized.json
+~$*.docx
+~$*.pptx
+/*.docx
 __pycache__/
 *.py[cod]
 /.mypy_cache/

@@ -3,6 +3,10 @@
 The Windows app owns the microphone, speakers and Windows actions. Deploy the
 network services independently. Keep the API, speech and OpenClaw endpoints
 bound to loopback. Windows reaches them over the `vps-codex` SSH alias.
+For a new deployment, define that alias for your own server. Use your own
+credentials and provider accounts. Supply audio assets and voice references
+for which you have the required permissions. The desktop can still run local
+commands with its prepared models when the VPS is unavailable.
 
 ## FastAPI in Docker for local development
 
