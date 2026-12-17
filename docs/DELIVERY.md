@@ -2,8 +2,9 @@
 
 M.O.L.E. is a Windows voice assistant with a private Telegram channel and a
 FastAPI service on a Linux VPS. Use the commit selected by the repository
-owner for the assessment. The repository is private and the evaluator
-needs access to the selected GitHub ref.
+owner for the assessment. Share the selected GitHub ref with the evaluator
+and check that they can open it. The live demo, connected accounts, and
+private voice assets use the operator's deployment.
 
 | Requirement | Evidence |
 |---|---|
