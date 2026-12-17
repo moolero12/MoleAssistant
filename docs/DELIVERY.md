@@ -7,7 +7,7 @@ needs access to the selected GitHub ref.
 
 | Requirement | Evidence |
 |---|---|
-| Issue, branch and linked pull request | [Delivery workflow](DELIVERY-WORKFLOW.md), [delivery issue](https://github.com/moolero12/MoleAssistant/issues/83) and [CI](../.github/workflows/ci.yml) |
+| Issue, branch and linked pull request | [Delivery workflow v4.6.0](DELIVERY-WORKFLOW.md#clean-installation), [release update](https://github.com/moolero12/MoleAssistant/issues/94) and [CI](../.github/workflows/ci.yml) |
 | Repository, user data and AI transparency | [README](../README.md), [license](../LICENSE), [privacy notice](PRIVACY.md), [security policy](../SECURITY.md) and [contributing](../CONTRIBUTING.md) |
 | Desktop frontend | [Style guide](STYLE-GUIDE.md) and [Windows startup](../README.md#start-the-app) |
 | Project metrics | [Aggregate usage report](#aggregate-usage-report) and [Langfuse traces](LANGFUSE-DEMO.md) |

@@ -5,15 +5,15 @@ targets:
   - codex
 dependencies:
   apm:
-    - venturars/delivery-workflow/.apm/skills/manage-issue#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/manage-pr#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/link-pr-to-issue#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/docs-review#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/check-status#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/pull-changes#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/review-pr#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/configure-models#v4.4.0
-    - venturars/delivery-workflow/.apm/skills/issue-spec#v4.4.0
-    - venturars/delivery-workflow/.apm/agents/pr-reviewer.agent.md#v4.4.0
-    - venturars/delivery-workflow/.apm/agents/pr-second-reviewer.agent.md#v4.4.0
-    - venturars/delivery-workflow/.apm/agents/pr-judge.agent.md#v4.4.0
+    - venturars/delivery-workflow/.apm/skills/manage-issue#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/manage-pr#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/link-pr-to-issue#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/docs-review#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/check-status#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/pull-changes#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/review-pr#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/configure-models#v4.6.0
+    - venturars/delivery-workflow/.apm/skills/issue-spec#v4.6.0
+    - venturars/delivery-workflow/.apm/agents/pr-reviewer.agent.md#v4.6.0
+    - venturars/delivery-workflow/.apm/agents/pr-second-reviewer.agent.md#v4.6.0
+    - venturars/delivery-workflow/.apm/agents/pr-judge.agent.md#v4.6.0

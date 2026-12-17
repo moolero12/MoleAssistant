@@ -1,13 +1,27 @@
 # Issue to linked pull request
 
 M.O.L.E. uses the `manage-issue`, `manage-pr`, and `link-pr-to-issue` skills
-from [delivery-workflow v4.4.0](https://github.com/venturars/delivery-workflow/tree/v4.4.0).
-The upstream templates are available locally after the locked install.
+from [delivery-workflow v4.6.0](https://github.com/venturars/delivery-workflow/releases/tag/v4.6.0).
+The upstream templates are available locally after the locked install. The
+manifest pins the selected Codex skills and review agents, and the lockfile
+records their exact upstream revision.
+
+## Clean installation
+
+Run these commands from a fresh checkout with APM, Git, and Node.js 24 or
+later available. Git Bash is required for the upstream shell scripts on
+Windows.
 
 ```powershell
 apm install --frozen --only apm
 apm audit --ci
+node .agents/skills/docs-review/scripts/docs-review.mjs detect
 ```
+
+In an existing checkout, run the same locked install to refresh the
+generated skills. Review the [upstream README](https://github.com/venturars/delivery-workflow/blob/v4.6.0/README.md)
+for the full package and its optional tooling. M.O.L.E. installs the entries
+listed in `apm.yml`. Its GitHub Actions remain the source of CI results.
 
 Use the native entry point from the repository root in PowerShell. It
 requires the project Python, Git, and an authenticated GitHub CLI. Check the
@@ -62,14 +76,18 @@ branches with squash after review.
 ## Maintenance and on-demand review
 
 In Codex, run `$docs-review` to inspect root documentation. Start with
-`detect` when you only need a report. Use `$check-status` to inspect the
-current branch, base and prerequisites before changing branches. Use
+`detect` for a read-only report. Use `$check-status` to inspect the current
+branch, base and prerequisites before changing branches. The `--gates` option
+also reports the upstream constitution and dependency documentation gates.
+Those gates require the optional upstream setup skills. M.O.L.E.'s Spec Kit
+constitution lives at `.specify/memory/constitution.md`. Use
 `$pull-changes` to fast-forward the local base to the remote while keeping the
 active work branch selected.
 
 ```powershell
 node .agents/skills/docs-review/scripts/docs-review.mjs detect
 bash .agents/skills/check-status/scripts/check-status.sh
+bash .agents/skills/check-status/scripts/check-status.sh --gates
 bash .agents/skills/pull-changes/scripts/pull-changes.sh
 ```
 
