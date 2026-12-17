@@ -301,7 +301,10 @@ def execute_task(request: TaskRequest) -> TaskResponse:
             (monotonic() - start) * 1000,
         )
         return TaskResponse(
-            id=request_id, ruta=route, resumen=summary, fuentes=list(NOTE_SOURCES.values())
+            id=request_id,
+            ruta=route,
+            resumen=summary,
+            fuentes=list(NOTE_SOURCES.values()),
         )
     finally:
         task_slot.release()
