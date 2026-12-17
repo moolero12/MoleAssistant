@@ -191,9 +191,11 @@ private VPS gateway and its search provider.
 
 With the SSH alias `vps-codex` available, the normal launcher connects to the
 VPS. Say «Resume las notas del proyecto» after the wake cue or using push-to-talk.
-The window shows the Spanish summary, source files and the route chosen by
-FastAPI. It can use OpenClaw or its direct Groq fallback. The conversation
-window displays the Markdown first. Pocket TTS on the VPS then streams the
+The window shows the Spanish summary, its sources and the route chosen by
+FastAPI. It tries OpenClaw and then Groq directly. If both routes fail, it
+shows short excerpts from the VPS notes and identifies them as the local
+fallback. The conversation window displays the Markdown first. Pocket TTS
+on the VPS then streams the
 summary in Mole's voice while Windows plays the incoming audio. Replies from
 the local bank, including «Hola», also play automatically after the text.
 Use **Detener audio** to stop and **Reproducir audio** to hear the reply again.

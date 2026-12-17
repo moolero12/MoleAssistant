@@ -14,7 +14,12 @@ from mole.voice import voice_turn
 
 
 @pytest.mark.parametrize(
-    ("route", "label"), [("openclaw", "OpenClaw"), ("groq_directo", "Groq directo")]
+    ("route", "label"),
+    [
+        ("openclaw", "OpenClaw"),
+        ("groq_directo", "Groq directo"),
+        ("notas_locales", "Notas locales del VPS (respaldo)"),
+    ],
 )
 def test_recognized_voice_turn_sends_only_the_task(monkeypatch, tmp_path, route, label):
     client = FastApiNotes("test_token")

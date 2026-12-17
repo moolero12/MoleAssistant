@@ -136,9 +136,11 @@ def desktop_capabilities(
                 summary = notes.summarize()
             except NotesError as error:
                 return Reply(str(error), None, "error")
-            label = (
-                "OpenClaw" if summary.ruta == "openclaw" else "Groq directo (respaldo)"
-            )
+            label = {
+                "openclaw": "OpenClaw",
+                "groq_directo": "Groq directo (respaldo)",
+                "notas_locales": "Notas locales del VPS (respaldo)",
+            }[summary.ruta]
             sources = ", ".join(summary.fuentes)
             return Reply(
                 f"Resumen · {label}\n\n{summary.resumen}\n\nFuentes: {sources}",
