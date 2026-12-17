@@ -20,3 +20,12 @@ Verification covers natural variants, compound or unregistered commands,
 invalid arguments, denied actions, cancellation, confirmation expiry, missing
 applications and adapter failures. Out of scope are wake word, external
 integrations and telemetry.
+
+## Counter-Strike launch
+
+The local application allowlist includes the installed Steam edition of
+Counter-Strike (app ID 730). «Abre el CSGO», «Abre el CS2» and «Abre el
+Counter» should resolve to the same typed application without an LLM call.
+The adapter passes a fixed app ID to Steam and returns a Spanish error if
+Steam is unavailable. Verify routing and the fixed launch arguments with a
+fake process and verify game startup separately on Windows.

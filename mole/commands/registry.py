@@ -62,6 +62,7 @@ def capability[Input: Arguments](
 APP_REPLIES = {
     "browser": Reply("He abierto el navegador.", "apps.browser_opened"),
     "calculator": Reply("He abierto la calculadora.", "apps.calculator_opened"),
+    "counter_strike": Reply("Abriendo Counter-Strike desde Steam.", None),
     "vscode": Reply("He abierto Visual Studio Code.", "apps.vscode_opened"),
 }
 
@@ -104,7 +105,9 @@ def desktop_capabilities(
             "Explica qué puedes hacer.", Arguments, lambda _: capability_help(registry)
         ),
         "open_app": capability(
-            "Abre el navegador, la calculadora o VS Code.", OpenApp, open_app
+            "Abre el navegador, la calculadora, Counter-Strike o VS Code.",
+            OpenApp,
+            open_app,
         ),
         "change_volume": capability(
             "Sube o baja el volumen un paso.", Volume, change_volume

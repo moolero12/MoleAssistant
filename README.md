@@ -124,14 +124,16 @@ uv run --locked python -m mole.commands
 ```
 
 Try «Hola, Mole», «Abre la calculadora», «Abre Visual Studio Code»,
-«Abre el navegador», «Sube el volumen», «Silencia el ordenador»,
+«Abre el navegador», «Abre el CSGO», «Sube el volumen», «Silencia el ordenador»,
 «Activa el sonido», «Qué puedes hacer» or «Vuelve a la espera».
 «Cierra el asistente» asks for confirmation. Say or type «sí» within 20
 seconds to close, or «cancela» to discard it.
 
 The browser launcher prefers the registered Windows default among Edge,
 Chrome and Firefox, then tries an installed allowlisted browser. The
-volume commands adjust the default Windows playback endpoint by ten
+Counter-Strike command starts the installed Steam game for app ID 730.
+The aliases «Abre el CS2» and «Abre el Counter» start the same game.
+The volume commands adjust the default Windows playback endpoint by ten
 percentage points or set its mute state. Voice replies use the existing
 Spanish bank and fall back to text when an asset or output is unavailable.
 See the [command specification](specs/004-command-orchestration/spec.md).
