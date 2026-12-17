@@ -18,12 +18,17 @@ BROWSERS = {
     "firefox": r"Mozilla Firefox\firefox.exe",
 }
 PROGRAM_ROOTS = ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)")
+APP_ARGUMENTS = {"browser": ("about:blank",), "counter_strike": ("-applaunch", "730")}
 APP_MISSING = {
     "browser": (
         "No encuentro un navegador compatible instalado.",
         "apps.browser_missing",
     ),
     "calculator": ("La calculadora no está disponible.", "apps.calculator_unavailable"),
+    "counter_strike": (
+        "No encuentro Steam para abrir Counter-Strike.",
+        "apps.launch_failed",
+    ),
     "vscode": ("No encuentro Visual Studio Code.", "apps.vscode_missing"),
 }
 VOLUME_STEP = 0.1
@@ -70,12 +75,30 @@ def _browser_paths() -> Iterator[Path]:
         yield from _installed_paths((*PROGRAM_ROOTS, "LOCALAPPDATA"), BROWSERS[name])
 
 
+def _steam_paths() -> Iterator[Path]:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            location, _ = winreg.QueryValueEx(key, "SteamPath")
+        # The installation root can vary. The executable and Steam app ID are fixed.
+        if isinstance(location, str) and Path(location).is_absolute():
+            path = Path(location) / "steam.exe"
+            if path.is_file():
+                yield path
+    except OSError:
+        pass
+    yield from _installed_paths(PROGRAM_ROOTS, r"Steam\steam.exe")
+
+
 def _app_paths(app: App) -> Iterator[Path]:
     match app:
         case "browser":
             yield from _browser_paths()
         case "calculator":
             yield from _installed_paths(("SystemRoot",), r"System32\calc.exe")
+        case "counter_strike":
+            yield from _steam_paths()
         case "vscode":
             yield from _installed_paths(
                 ("LOCALAPPDATA",), r"Programs\Microsoft VS Code\Code.exe"
@@ -127,7 +150,7 @@ class WindowsDesktop:
         if path is None:
             raise DesktopError(*APP_MISSING[app])
         # No transcript, user-supplied path, shell or inherited working directory.
-        command = [str(path), "about:blank"] if app == "browser" else [str(path)]
+        command = [str(path), *APP_ARGUMENTS.get(app, ())]
         try:
             subprocess.Popen(command, cwd=path.parent, shell=False)
         except OSError as error:
