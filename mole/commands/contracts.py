@@ -41,7 +41,7 @@ class TimerTarget(Arguments):
 
 
 class NotesSummary(Arguments):
-    ruta: Literal["openclaw", "groq_directo"]
+    ruta: Literal["openclaw", "groq_directo", "notas_locales"]
     resumen: str
     fuentes: list[str]
 
