@@ -30,6 +30,7 @@ HELP_ITEMS = (
         "Abrir el navegador, la calculadora o Visual Studio Code",
         "Abre la calculadora",
     ),
+    ("open_app", "Abrir Counter-Strike desde Steam", "Abre el CSGO"),
     ("change_volume", "Subir o bajar el volumen", "Baja un poco el volumen"),
     ("set_mute", "Silenciar o reactivar el sonido", "Ponlo en silencio"),
     ("start_timer", "Poner temporizadores", "Pon una cuenta atrás de dos minutos"),

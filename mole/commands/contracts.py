@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..timers import MAX_TIMER_SECONDS
 
-App = Literal["browser", "calculator", "vscode"]
+App = Literal["browser", "calculator", "counter_strike", "vscode"]
 Direction = Literal["up", "down"]
 Status = Literal[
     "ok", "unknown", "invalid", "denied", "confirm", "clarify", "cancelled", "error"

@@ -30,6 +30,10 @@ from mole.voice import VoiceError
             "apps.calculator_opened",
         ),
         ("Arranca VS Code.", "open_app", ("vscode",), "apps.vscode_opened"),
+        ("Abre el CSGO.", "open_app", ("counter_strike",), None),
+        ("Ábreme el ce ese go.", "open_app", ("counter_strike",), None),
+        ("Lanza el CS2.", "open_app", ("counter_strike",), None),
+        ("Abre el Counter.", "open_app", ("counter_strike",), None),
         (
             "Pon en marcha el navegador web.",
             "open_app",
@@ -43,7 +47,7 @@ from mole.voice import VoiceError
     ],
 )
 def test_deterministic_commands(
-    text: str, method: str, args: tuple[object, ...], clip: str
+    text: str, method: str, args: tuple[object, ...], clip: str | None
 ) -> None:
     desktop = Mock()
     session = CommandSession(CommandEngine(desktop))
@@ -60,6 +64,7 @@ def test_deterministic_commands(
         "Abre C:\\Windows\\System32\\cmd.exe",
         "Abre la calculadora y ejecuta otra orden",
         "Abre la calculadora & whoami",
+        "Abre el CSGO con argumentos",
         "No subas el volumen",
         "Hola " * 100,
     ],
@@ -75,8 +80,38 @@ def test_permission_policy_applies_to_text_and_tool_registry() -> None:
     desktop = Mock()
     app = CommandEngine(desktop, allowed=frozenset({"greet"}))
     assert CommandSession(app).handle("Abre el navegador").status == "denied"
+    assert CommandSession(app).handle("Abre el CSGO").status == "denied"
     assert [tool.name for tool in app.tools()] == ["greet"]
     desktop.open_app.assert_not_called()
+
+
+def test_counter_strike_uses_the_fixed_steam_arguments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steam = tmp_path / "steam.exe"
+    launch = Mock()
+    monkeypatch.setattr(windows, "_require_windows", lambda: None)
+    monkeypatch.setattr(windows, "_steam_paths", lambda: iter([steam]))
+    monkeypatch.setattr(windows.subprocess, "Popen", launch)
+    reply = CommandSession(CommandEngine(windows.WindowsDesktop())).handle(
+        "Abre el CSGO"
+    )
+    assert reply.status == "ok"
+    launch.assert_called_once_with(
+        [str(steam), "-applaunch", "730"], cwd=tmp_path, shell=False
+    )
+
+
+def test_counter_strike_reports_missing_steam(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(windows, "_require_windows", lambda: None)
+    monkeypatch.setattr(windows, "_steam_paths", lambda: iter(()))
+    reply = CommandSession(CommandEngine(windows.WindowsDesktop())).handle(
+        "Abre el CSGO"
+    )
+    assert reply.status == "error"
+    assert "No encuentro Steam" in reply.text
 
 
 def test_structured_tools_share_validation_and_cannot_approve_shutdown() -> None:
