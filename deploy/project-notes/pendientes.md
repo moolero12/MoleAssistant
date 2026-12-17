@@ -1,20 +1,17 @@
-# Prioridades para la demostración
+# M.O.L.E. · Demostración de Neoland
 
-La presentación del bootcamp es el 17 de diciembre.
+## Recorrido en directo
 
-1. Ensayar el flujo completo con el micrófono real. Pedir un evento de prueba
-   sin título, completar el dato, revisar la fecha y responder «cancela» o
-   «sí» sin repetir «Oye, Mole».
-2. Repetir una consulta de agenda por texto y una búsqueda por nota de voz
-   en Telegram. Comprobar que la respuesta muestra sus fuentes y que las
-   confirmaciones se mantienen dentro del mismo chat.
-3. Ensayar una orden local sin conectividad y revisar los checks y las
-   fusiones pendientes con las versiones que se usarán en la presentación.
+1. **Temporizador.** Pide uno sin indicar la duración. Cuando Mole pregunte,
+   responde «un minuto» y comprueba la cuenta atrás en **Tareas activas**.
+2. **Agenda.** Pregunta «¿Qué tengo mañana?» y escucha la respuesta.
+3. **Langfuse.** Abre la traza de esa consulta. Enseña la pregunta, el
+   intervalo consultado y el recuento de eventos.
+4. **OpenClaw.** Pide «Resume las notas del proyecto» y muestra el resumen
+   en la conversación.
 
-## Alcance actual
+## Siguientes mejoras
 
-El calendario trabaja con la agenda principal y con eventos personales
-individuales. Las series, las invitaciones y la edición quedan para otra
-iteración. Los temporizadores viven en la sesión de escritorio. Los
-recordatorios persistentes, el correo y una aplicación móvil propia son
-posibles ampliaciones.
+- Añadir recordatorios que sobrevivan al cierre de la app.
+- Ampliar la agenda con edición de eventos y series recurrentes.
+- Explorar un cliente móvil que reutilice FastAPI.
