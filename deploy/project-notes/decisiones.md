@@ -1,33 +1,21 @@
-# Cómo funciona M.O.L.E.
+# Mole · Qué hace el asistente
 
-## Windows
+Mole entiende peticiones en castellano y elige qué herramienta usar.
+En Windows se activa con «Oye, Mole» o al pulsar para hablar.
 
-M.O.L.E. arranca con «Oye, Mole» activo y también permite pulsar para hablar.
-Transcribe en castellano en el propio PC. Sin conexión al VPS puede abrir la
-Calculadora, Visual Studio Code y el navegador, controlar el volumen y el
-silencio y poner, consultar o cancelar temporizadores. El panel Tareas activas
-muestra la cuenta atrás.
+## Acciones en el PC
 
-## Agenda, notas y búsquedas
+- Abre aplicaciones autorizadas, como la Calculadora, el navegador y
+  Visual Studio Code.
+- Controla el volumen y muestra los temporizadores en **Tareas activas**.
 
-FastAPI conecta M.O.L.E. con OpenClaw en el VPS. El resumen de estas notas
-usa OpenClaw y conserva Groq directo como respaldo. La búsqueda web devuelve
-un resumen breve con enlaces procedentes de la búsqueda. Con Google Calendar
-se puede consultar la agenda principal, preparar eventos y cancelar eventos
-personales. Crear o borrar requiere una vista previa y una confirmación.
+## Acciones conectadas
 
-## Conversación y voz
+- **Agenda.** Consulta Google Calendar y prepara altas o cancelaciones.
+  Antes de cambiar la agenda, muestra el evento y pide confirmación.
+- **Notas y búsqueda.** OpenClaw resume estas notas, con Groq directo como
+  respaldo. Las búsquedas web incluyen enlaces a sus fuentes.
+- **Telegram.** El bot privado acepta texto y notas de voz desde el móvil.
 
-M.O.L.E. interpreta distintas formas de pedir una misma acción, con reglas
-locales y apoyo del modelo si hace falta. Si pregunta por un dato, como el
-título de un evento o la duración de un temporizador, conserva lo que ya se
-ha dicho y escucha la respuesta después de hablar. Pocket TTS narra la
-respuesta mientras llega el audio del VPS. Los avisos habituales usan el
-banco local y la narración se puede detener o repetir.
-
-## Telegram y observabilidad
-
-El bot privado admite texto y notas de voz desde el móvil. Comparte las
-funciones remotas de agenda, notas y búsqueda. Las aclaraciones y
-confirmaciones se responden en el mismo chat. Langfuse recibe trazas
-sanitizadas por defecto si está disponible.
+La respuesta aparece por escrito y se puede escuchar con la voz de Mole.
+Si el asistente pide un dato, puedes responder sin repetir «Oye, Mole».
