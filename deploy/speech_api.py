@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+import re
 import wave
 from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from io import BytesIO
@@ -23,6 +24,10 @@ MAX_RENDER_SECONDS = 180
 RATE = 24_000
 PCM = "audio/pcm; rate=24000; channels=1; format=s16le"
 HEADERS = {"Cache-Control": "no-store"}
+PRODUCT_ACRONYM = re.compile(
+    r"(?<!\w)(?i:M\.[ \t]*O\.[ \t]*L\.[ \t]*E)\b"
+    r"(?:\.(?=[.,;:!?]|[ \t]+[a-záéíóúüñ]))?"
+)
 Renderer = Callable[[str, Event], Generator[bytes, None, None]]
 
 
@@ -142,7 +147,8 @@ def build_app(token: str, render: Renderer) -> FastAPI:
             text.encode("utf-8")
         except UnicodeError:
             raise HTTPException(422, "Invalid speech text") from None
-        return text.strip()
+        # Pronounce the brand as a word in both streaming and WAV responses.
+        return PRODUCT_ACRONYM.sub("Mole", text.strip())
 
     @app.post("/voz/stream")
     async def stream(request: Request) -> Response:

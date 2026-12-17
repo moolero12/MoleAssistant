@@ -1,12 +1,12 @@
-# M.O.L.E. · Qué hace el asistente
+# Mole · Qué hace el asistente
 
-M.O.L.E. entiende peticiones en castellano y elige qué herramienta usar.
+Mole entiende peticiones en castellano y elige qué herramienta usar.
 En Windows se activa con «Oye, Mole» o al pulsar para hablar.
 
 ## Acciones en el PC
 
-- Abre aplicaciones autorizadas, como la Calculadora, el navegador o
-  Counter-Strike 2 si está instalado en Steam.
+- Abre aplicaciones autorizadas, como la Calculadora, el navegador y
+  Visual Studio Code.
 - Controla el volumen y muestra los temporizadores en **Tareas activas**.
 
 ## Acciones conectadas
