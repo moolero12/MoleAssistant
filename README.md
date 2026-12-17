@@ -7,6 +7,8 @@ the local voice bank or stream in Mole's voice from the VPS. The Telegram
 channel accepts text or voice notes and replies in the chat.
 
 For the bootcamp assessment, start with the [technical delivery](docs/DELIVERY.md).
+Download the [Neoland final presentation (PowerPoint)](docs/MOLE-Neoland.pptx)
+for the architecture, live demo and 12-minute speaker notes.
 The [deployment guide](docs/DEPLOYMENT.md) covers the API and Langfuse Compose
 stacks. See the [privacy notice](docs/PRIVACY.md) for what each integration
 processes and the controls available to the operator.
